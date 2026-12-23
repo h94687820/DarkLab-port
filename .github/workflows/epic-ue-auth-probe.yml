@@ -1,0 +1,46 @@
+name: Epic UE 4.19 Authenticated Access Probe
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/epic-ue-auth-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check stored token can read Epic UE 4.19 ref
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          if [ -z "${UE_SOURCE_TOKEN:-}" ]; then
+            echo "RESULT=SECRET_MISSING"
+            echo "The UE_SOURCE_TOKEN Actions secret is not available to this workflow."
+            exit 2
+          fi
+
+          AUTH_HEADER="$(printf 'x-access-token:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+
+          set +e
+          REF_LINE="$(GIT_TERMINAL_PROMPT=0 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" ls-remote https://github.com/EpicGames/UnrealEngine.git refs/heads/4.19.0-release 2>/dev/null)"
+          GIT_STATUS=$?
+          unset AUTH_HEADER
+          set -e
+
+          if [ "$GIT_STATUS" -eq 0 ] && [ -n "$REF_LINE" ]; then
+            printf '%s\n' "$REF_LINE" | awk '{print "RESULT=ACCESS_GRANTED"; print "REF=" $2; print "COMMIT=" $1}'
+          else
+            echo "RESULT=ACCESS_DENIED_OR_TOKEN_NOT_AUTHORIZED"
+            echo "No source files were downloaded."
+            exit 1
+          fi
