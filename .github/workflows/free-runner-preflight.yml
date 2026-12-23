@@ -1,0 +1,94 @@
+name: Free Runner and LFS Preflight
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: darklab-free-runner-preflight
+  cancel-in-progress: true
+
+jobs:
+  inspect-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout project and restore Git LFS
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 1
+
+      - name: Report runner resources
+        shell: bash
+        run: |
+          echo "=== Runner ==="
+          uname -a
+          echo "=== CPU ==="
+          nproc
+          echo "=== Memory ==="
+          free -h
+          echo "=== Disk ==="
+          df -h .
+          echo "=== Project size ==="
+          du -sh .
+          echo "=== LFS tracked files ==="
+          git lfs ls-files -l | tee /tmp/lfs-list.txt
+          echo "LFS_COUNT=$(wc -l < /tmp/lfs-list.txt)"
+
+      - name: Verify LFS objects are real files
+        shell: bash
+        run: |
+          python3 <<'PY'
+          import subprocess
+          from pathlib import Path
+
+          names = subprocess.check_output(
+              ["git", "lfs", "ls-files", "-n"], text=True
+          ).splitlines()
+
+          missing = []
+          pointers = []
+          total = 0
+
+          for name in names:
+              path = Path(name)
+              if not path.is_file():
+                  missing.append(name)
+                  continue
+              size = path.stat().st_size
+              total += size
+              with path.open("rb") as f:
+                  head = f.read(200)
+              if head.startswith(b"version https://git-lfs.github.com/spec/v1"):
+                  pointers.append(name)
+
+          print(f"LFS files tracked: {len(names)}")
+          print(f"Materialized bytes: {total}")
+          print(f"Missing files: {len(missing)}")
+          print(f"Pointer files remaining: {len(pointers)}")
+
+          if missing:
+              print("Missing:", *missing, sep="\n")
+          if pointers:
+              print("Unresolved pointers:", *pointers, sep="\n")
+          if missing or pointers:
+              raise SystemExit("LFS verification failed")
+          print("LFS verification passed")
+          PY
+
+      - name: Record toolchain availability (no installation)
+        shell: bash
+        run: |
+          for tool in java sdkmanager ndk-build UnrealBuildTool RunUAT.sh; do
+            if command -v "$tool" >/dev/null 2>&1; then
+              echo "$tool: available at $(command -v "$tool")"
+            else
+              echo "$tool: not installed"
+            fi
+          done
