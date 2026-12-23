@@ -1,1 +1,169 @@
 
+name: Apply DarkLab Android Port Patches
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'DarkLab_Android_Port_Patches.zip'
+
+permissions:
+  contents: write
+
+jobs:
+  extract-and-commit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Validate and extract ZIP
+        run: |
+          python3 <<'PY'
+          import zipfile
+          from pathlib import PurePosixPath, Path
+          import stat
+          import sys
+
+          archive = Path("DarkLab_Android_Port_Patches.zip")
+
+          expected = {
+              "DarkLab.uproject",
+              "Config/DefaultEngine.ini",
+              "Config/DefaultGame.ini",
+              "Source/DarkLab/DarkLab.Build.cs",
+              "Source/DarkLab/VirtualMenuCursorCore.h",
+              "Source/DarkLab/VirtualMenuCursor.h",
+              "Source/DarkLab/VirtualMenuCursor.cpp",
+              "Source/DarkLab/PathACursorTestWidget.h",
+              "Source/DarkLab/PathACursorTestWidget.cpp",
+              "Source/DarkLab/MainPlayerController.h",
+              "Source/DarkLab/MainPlayerController.cpp",
+          }
+
+          if not archive.is_file():
+              sys.exit("ERROR: ZIP archive not found.")
+
+          with zipfile.ZipFile(archive) as z:
+              if z.testzip() is not None:
+                  sys.exit("ERROR: ZIP integrity check failed.")
+
+              files = {}
+              total_size = 0
+
+              for info in z.infolist():
+                  name = info.filename
+
+                  if "\\" in name:
+                      sys.exit(f"ERROR: Invalid path: {name}")
+
+                  path = PurePosixPath(name)
+
+                  if path.is_absolute() or ".." in path.parts:
+                      sys.exit(f"ERROR: Unsafe path: {name}")
+
+                  if info.is_dir():
+                      continue
+
+                  if name in files:
+                      sys.exit(f"ERROR: Duplicate file: {name}")
+
+                  mode = info.external_attr >> 16
+                  if stat.S_ISLNK(mode):
+                      sys.exit(f"ERROR: Symlinks are not allowed: {name}")
+
+                  if info.flag_bits & 1:
+                      sys.exit(f"ERROR: Encrypted file: {name}")
+
+                  if info.file_size > 100_000:
+                      sys.exit(f"ERROR: File too large: {name}")
+
+                  total_size += info.file_size
+                  if total_size > 100_000:
+                      sys.exit("ERROR: Total extracted size exceeds 100 KB.")
+
+                  files[name] = info
+
+              actual = set(files)
+
+              if actual != expected:
+                  missing = expected - actual
+                  extra = actual - expected
+                  sys.exit(
+                      f"ERROR: ZIP contents do not match.\n"
+                      f"Missing: {sorted(missing)}\n"
+                      f"Unexpected: {sorted(extra)}"
+                  )
+
+              for name, info in files.items():
+                  destination = Path(name)
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+                  destination.write_bytes(z.read(info))
+
+          print("Successfully extracted all 11 expected files.")
+          PY
+
+      - name: Stage only approved files
+        run: |
+          git add -- \
+            DarkLab.uproject \
+            Config/DefaultEngine.ini \
+            Config/DefaultGame.ini \
+            Source/DarkLab/DarkLab.Build.cs \
+            Source/DarkLab/VirtualMenuCursorCore.h \
+            Source/DarkLab/VirtualMenuCursor.h \
+            Source/DarkLab/VirtualMenuCursor.cpp \
+            Source/DarkLab/PathACursorTestWidget.h \
+            Source/DarkLab/PathACursorTestWidget.cpp \
+            Source/DarkLab/MainPlayerController.h \
+            Source/DarkLab/MainPlayerController.cpp
+
+          git rm -- DarkLab_Android_Port_Patches.zip
+
+          python3 <<'PY'
+          import subprocess
+          import sys
+
+          expected = {
+              "DarkLab.uproject",
+              "Config/DefaultEngine.ini",
+              "Config/DefaultGame.ini",
+              "Source/DarkLab/DarkLab.Build.cs",
+              "Source/DarkLab/VirtualMenuCursorCore.h",
+              "Source/DarkLab/VirtualMenuCursor.h",
+              "Source/DarkLab/VirtualMenuCursor.cpp",
+              "Source/DarkLab/PathACursorTestWidget.h",
+              "Source/DarkLab/PathACursorTestWidget.cpp",
+              "Source/DarkLab/MainPlayerController.h",
+              "Source/DarkLab/MainPlayerController.cpp",
+              "DarkLab_Android_Port_Patches.zip",
+          }
+
+          result = subprocess.check_output(
+              ["git", "diff", "--cached", "--name-only", "-z"]
+          ).decode().split("\0")
+
+          actual = {x for x in result if x}
+
+          if actual != expected:
+              sys.exit(
+                  f"ERROR: Unexpected staged files.\n"
+                  f"Expected: {sorted(expected)}\n"
+                  f"Actual: {sorted(actual)}"
+              )
+
+          print("Staged changes verified.")
+          PY
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git commit -m "Apply Android port and Path A patch files"
+          git push origin HEAD:master
+
