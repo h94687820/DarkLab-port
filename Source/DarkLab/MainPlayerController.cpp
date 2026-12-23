@@ -538,7 +538,7 @@ void AMainPlayerController::SetupInputComponent()
 // Called every frame
 void AMainPlayerController::PlayerTick(const float deltaTime)
 {
-	UE_LOG(LogTemp, Warning, TEXT("MainPlayerController::Tick"));
+	// Avoid per-frame warning spam in Android logcat.
 	
 	Super::PlayerTick(deltaTime);
 
