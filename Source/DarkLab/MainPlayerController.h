@@ -126,9 +126,31 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Main Player Controller")
 	bool bIsMenu = false;
 
+	// Path A virtual menu cursor (enabled automatically on Android only; desktop behavior unchanged).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Android Controls")
+	bool bEnableVirtualMenuCursor = false;
+
+	// Toggle standalone Path A UMG test harness (Start/Exit buttons with native Slate/UMG events).
+	UFUNCTION(Exec, BlueprintCallable, Category = "Android Controls")
+	void TogglePathACursorTest();
+
+private:
+	void UpdateVirtualMenuCursorState();
+	void InitVirtualMenuCursor();
+	void ShutdownVirtualMenuCursor();
+
 private:
 	TSubclassOf<class UGameHUD> GameHUDAssetClass;
 	TSubclassOf<class UMenuHUD> MenuHUDAssetClass;
+
+	UPROPERTY()
+	class UVirtualCursorWidget* VirtualCursorWidget = nullptr;
+
+	UPROPERTY()
+	class UPathACursorTestWidget* PathATestWidget = nullptr;
+
+	TSharedPtr<class FVirtualMenuCursorProcessor> MenuCursorProcessor;
+	bool bPathACursorTestActive = false;
 	
 public:
 	// Sets default values
@@ -137,6 +159,8 @@ public:
 protected:
 	// Called when the game starts or when spawned
 	void BeginPlay() override;
+	// Cleans up Slate input pre-processor before level transition/destruction
+	void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	// Sets controls
 	void SetupInputComponent() override;
 	// Called every frame

@@ -12,11 +12,16 @@
 // TODO delete?
 #include "UObject/ConstructorHelpers.h"
 #include "Components/AudioComponent.h"
+#include "VirtualMenuCursor.h"
+#include "PathACursorTestWidget.h"
 
 // Movement controls
 void AMainPlayerController::MoveUp(const float value)
 {
 	if (bIsMenu)
+		return;
+
+	if (bEnableVirtualMenuCursor && (bShowingMenu || bShowingHelp || bPathACursorTestActive))
 		return;
 
 	//if (!bShowingMenu && !bShowingHelp && MainCharacter && !MainCharacter->bIsDisabled)
@@ -26,6 +31,9 @@ void AMainPlayerController::MoveUp(const float value)
 void AMainPlayerController::MoveRight(const float value)
 {
 	if (bIsMenu)
+		return;
+
+	if (bEnableVirtualMenuCursor && (bShowingMenu || bShowingHelp || bPathACursorTestActive))
 		return;
 
 	// if (!bShowingMenu && !bShowingHelp && MainCharacter && !MainCharacter->bIsDisabled)
@@ -64,7 +72,7 @@ void AMainPlayerController::LookWithStick()
 	if (bIsMenu)
 		return;
 
-	if (GameMode->bHasWon || bShowingMenu || bShowingHelp)
+	if (GameMode->bHasWon || bShowingMenu || bShowingHelp || (bEnableVirtualMenuCursor && bPathACursorTestActive))
 		return;
 
 	if (!MainCharacter || MainCharacter->bIsDisabled)
@@ -97,6 +105,9 @@ void AMainPlayerController::UseEquiped()
 	if (bIsMenu)
 		return;
 
+	if (bEnableVirtualMenuCursor && (bShowingMenu || bShowingHelp || bPathACursorTestActive))
+		return;
+
 	// if (!bShowingMenu && !bShowingHelp && MainCharacter && !MainCharacter->bIsDisabled)
 	if (!GameMode->bHasWon && MainCharacter && !MainCharacter->bIsDisabled)
 		MainCharacter->UseEquiped();
@@ -105,6 +116,9 @@ void AMainPlayerController::UseEquiped()
 void AMainPlayerController::Activate()
 {
 	if (bIsMenu)
+		return;
+
+	if (bEnableVirtualMenuCursor && (bShowingMenu || bShowingHelp || bPathACursorTestActive))
 		return;
 
 	// if (!bShowingMenu && !bShowingHelp && MainCharacter && !MainCharacter->bIsDisabled)
@@ -160,6 +174,8 @@ void AMainPlayerController::ShowHideMenu()
 	
 	UGameplayStatics::SetGlobalTimeDilation(this, bShowingMenu || bShowingHelp ? 0.05f : 1.f);
 	// SetPause(bShowingMenu);
+
+	UpdateVirtualMenuCursorState();
 }
 // Show/Hide help
 void AMainPlayerController::ShowHideHelp()
@@ -177,6 +193,8 @@ void AMainPlayerController::ShowHideHelp()
 
 	UGameplayStatics::SetGlobalTimeDilation(this, bShowingMenu || bShowingHelp ? 0.05f : 1.f);
 	// SetPause(bShowingHelp);
+
+	UpdateVirtualMenuCursorState();
 }
 
 // Starts the game
@@ -301,9 +319,16 @@ void AMainPlayerController::Enable()
 // Sets default values
 AMainPlayerController::AMainPlayerController()
 {
-	// Show cursor in game
+#if PLATFORM_ANDROID
+	bEnableVirtualMenuCursor = true;
+	bShowMouseCursor = false;
+	bLookWithMouse = false;
+#else
+	// Show cursor in game (desktop behavior preserved verbatim)
+	bEnableVirtualMenuCursor = false;
 	bShowMouseCursor = true;
 	DefaultMouseCursor = EMouseCursor::Crosshairs;
+#endif
 	// bShouldPerformFullTickWhenPaused = true;
 
 	static ConstructorHelpers::FObjectFinder<UClass> gameHUDBP(TEXT("Class'/Game/Blueprints/GameHUDBP.GameHUDBP_C'"));
@@ -359,7 +384,127 @@ void AMainPlayerController::BeginPlay()
 		this->SetInputMode(FInputModeGameAndUI());
 	}
 	
+	if (bEnableVirtualMenuCursor)
+	{
+		InitVirtualMenuCursor();
+	}
+
 	GetMousePosition(LastMousePosition.X, LastMousePosition.Y);
+}
+
+void AMainPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	ShutdownVirtualMenuCursor();
+	Super::EndPlay(EndPlayReason);
+}
+
+void AMainPlayerController::InitVirtualMenuCursor()
+{
+	if (!MenuCursorProcessor.IsValid())
+	{
+		MenuCursorProcessor = MakeShared<FVirtualMenuCursorProcessor>();
+	}
+
+	if (!VirtualCursorWidget)
+	{
+		VirtualCursorWidget = CreateWidget<UVirtualCursorWidget>(this, UVirtualCursorWidget::StaticClass());
+		if (VirtualCursorWidget)
+		{
+			// Always HitTestInvisible; sits visually above GameHUDBP / MenuHUDBP / PathATestWidget.
+			VirtualCursorWidget->AddToViewport(100);
+		}
+	}
+
+	MenuCursorProcessor->SetCursorWidget(VirtualCursorWidget);
+	MenuCursorProcessor->Register();
+	UpdateVirtualMenuCursorState();
+}
+
+void AMainPlayerController::ShutdownVirtualMenuCursor()
+{
+	if (MenuCursorProcessor.IsValid())
+	{
+		MenuCursorProcessor->Unregister();
+		MenuCursorProcessor.Reset();
+	}
+
+	if (VirtualCursorWidget)
+	{
+		VirtualCursorWidget->RemoveFromParent();
+		VirtualCursorWidget = nullptr;
+	}
+
+	if (PathATestWidget)
+	{
+		PathATestWidget->RemoveFromParent();
+		PathATestWidget = nullptr;
+	}
+
+	bPathACursorTestActive = false;
+}
+
+void AMainPlayerController::UpdateVirtualMenuCursorState()
+{
+	if (!bEnableVirtualMenuCursor || !MenuCursorProcessor.IsValid())
+	{
+		return;
+	}
+
+	// Show virtual cursor ONLY in Main Menu, Pause Menu, or active Path A test harness.
+	// Hidden during normal gameplay and standalone Help overlay.
+	const bool bShouldShowCursor = bIsMenu || bShowingMenu || bPathACursorTestActive;
+	if (MenuCursorProcessor->IsActive() != bShouldShowCursor)
+	{
+		MenuCursorProcessor->SetActive(bShouldShowCursor);
+	}
+
+	// Keep OS hardware cursor disabled while using virtual menu cursor.
+	bShowMouseCursor = false;
+}
+
+void AMainPlayerController::TogglePathACursorTest()
+{
+	bPathACursorTestActive = !bPathACursorTestActive;
+
+	if (bPathACursorTestActive)
+	{
+		// Allow manual execution of test harness even in Editor/Desktop testing.
+		if (!MenuCursorProcessor.IsValid())
+		{
+			bEnableVirtualMenuCursor = true;
+			InitVirtualMenuCursor();
+		}
+
+		if (!PathATestWidget)
+		{
+			PathATestWidget = CreateWidget<UPathACursorTestWidget>(this, UPathACursorTestWidget::StaticClass());
+			if (PathATestWidget)
+			{
+				PathATestWidget->AddToViewport(90);
+			}
+		}
+		else
+		{
+			PathATestWidget->ResetCounters();
+			PathATestWidget->SetVisibility(ESlateVisibility::Visible);
+		}
+	}
+	else
+	{
+		if (PathATestWidget)
+		{
+			PathATestWidget->SetVisibility(ESlateVisibility::Collapsed);
+		}
+
+#if !PLATFORM_ANDROID
+		bEnableVirtualMenuCursor = false;
+		ShutdownVirtualMenuCursor();
+		bShowMouseCursor = true;
+		return;
+#endif
+	}
+
+	UpdateVirtualMenuCursorState();
 }
 
 // Sets controls
@@ -397,19 +542,30 @@ void AMainPlayerController::PlayerTick(const float deltaTime)
 	
 	Super::PlayerTick(deltaTime);
 
-	// We update LastMousePosition and make sure to enable mouse controls if mouse was moved
-	FVector2D newMousePosition;
-	GetMousePosition(newMousePosition.X, newMousePosition.Y);
-	if ((LastMousePosition - newMousePosition).Size() > 0.0f)
-	{	// We look with mouse again
-		bLookWithMouse = true;
-		// And we need cursor
-		bShowMouseCursor = true;
+	if (bEnableVirtualMenuCursor)
+	{
+		// On touch/virtual cursor mode, prevent synthetic mouse position updates from
+		// re-enabling desktop LookWithMouse() or hardware cursor during gameplay.
+		bLookWithMouse = false;
+		bShowMouseCursor = false;
+		UpdateVirtualMenuCursorState();
 	}
-	LastMousePosition = newMousePosition;
+	else
+	{
+		// We update LastMousePosition and make sure to enable mouse controls if mouse was moved
+		FVector2D newMousePosition;
+		GetMousePosition(newMousePosition.X, newMousePosition.Y);
+		if ((LastMousePosition - newMousePosition).Size() > 0.0f)
+		{	// We look with mouse again
+			bLookWithMouse = true;
+			// And we need cursor
+			bShowMouseCursor = true;
+		}
+		LastMousePosition = newMousePosition;
 
-	if (bLookWithMouse)
-		LookWithMouse();
+		if (bLookWithMouse)
+			LookWithMouse();
+	}
 
 	// We try to look with stick anyway
 	// If we get input, we start looking with stick
