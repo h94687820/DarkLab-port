@@ -144,7 +144,7 @@ jobs:
 
           raw = subprocess.check_output(
               ["git", "diff", "--cached", "--name-only", "-z"]
-          ).decode().split("\\0")
+          ).decode().split("\0")
           staged = {item for item in raw if item}
 
           unexpected = staged - allowed
