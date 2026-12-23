@@ -97,6 +97,7 @@ private:
 	void BindAppLifecycleDelegates();
 	void UnbindAppLifecycleDelegates();
 	void OnAppDeactivated();
+	void OnAppReactivated();
 
 private:
 	FVirtualMenuCursorCore Core;
