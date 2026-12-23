@@ -1,0 +1,40 @@
+name: Epic UE 4.19 Access Probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/epic-ue-access-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Show runner context
+        run: |
+          echo "Runner is ready."
+          git --version
+      - name: Probe Epic UE 4.19 remote without downloading source
+        shell: bash
+        run: |
+          set +e
+          if timeout 45s git ls-remote --heads https://github.com/EpicGames/UnrealEngine.git refs/heads/4.19.0-release > /tmp/ue_refs.txt 2> /tmp/ue_error.txt; then
+            if [ -s /tmp/ue_refs.txt ]; then
+              echo "RESULT=ACCESSIBLE"
+              awk '{print "Branch ref: " $2; print "Commit: " $1}' /tmp/ue_refs.txt
+            else
+              echo "RESULT=REMOTE_REACHABLE_BUT_BRANCH_NOT_FOUND"
+            fi
+          else
+            code=$?
+            echo "RESULT=NOT_ACCESSIBLE_WITHOUT_CREDENTIALS"
+            echo "git ls-remote exit code: $code"
+            echo "No source files were downloaded."
+            sed -n '1,3p' /tmp/ue_error.txt
+          fi
