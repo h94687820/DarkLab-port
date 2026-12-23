@@ -328,6 +328,8 @@ void FVirtualMenuCursorProcessor::DispatchOutput(FSlateApplication& SlateApp, co
 		case EVirtualCursorActionType::MouseDown:
 			if (!InjectButtonDown(SlateApp, Pos, LastPos))
 			{
+				// A rejected Down must not leave a synthetic button held in later move events.
+				SyntheticPressedButtons.Remove(EKeys::LeftMouseButton);
 				Core.NotifyMouseDownRejected();
 			}
 			break;
@@ -387,6 +389,12 @@ bool FVirtualMenuCursorProcessor::InjectButtonDown(FSlateApplication& SlateApp, 
 
 bool FVirtualMenuCursorProcessor::InjectButtonUp(FSlateApplication& SlateApp, const FVector2D& Pos, const FVector2D& LastPos)
 {
+	// Do not emit an orphaned Up after a Down was rejected or never dispatched.
+	if (!SyntheticPressedButtons.Contains(EKeys::LeftMouseButton))
+	{
+		return false;
+	}
+
 	TGuardValue<bool> Guard(bIsInjectingSyntheticMouse, true);
 
 	SyntheticPressedButtons.Remove(EKeys::LeftMouseButton);
@@ -451,7 +459,7 @@ void FVirtualMenuCursorProcessor::BindAppLifecycleDelegates()
 
 	DeactivateHandle = FCoreDelegates::ApplicationWillDeactivateDelegate.AddRaw(this, &FVirtualMenuCursorProcessor::OnAppDeactivated);
 	BackgroundHandle = FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddRaw(this, &FVirtualMenuCursorProcessor::OnAppDeactivated);
-	ReactivateHandle = FCoreDelegates::ApplicationHasReactivatedDelegate.AddRaw(this, &FVirtualMenuCursorProcessor::OnAppDeactivated);
+	ReactivateHandle = FCoreDelegates::ApplicationHasReactivatedDelegate.AddRaw(this, &FVirtualMenuCursorProcessor::OnAppReactivated);
 	bLifecycleBound = true;
 }
 
@@ -470,5 +478,17 @@ void FVirtualMenuCursorProcessor::UnbindAppLifecycleDelegates()
 
 void FVirtualMenuCursorProcessor::OnAppDeactivated()
 {
+	// Cancel any in-flight touch and release a synthetic mouse button before suspension.
 	ResetInteraction();
+}
+
+void FVirtualMenuCursorProcessor::OnAppReactivated()
+{
+	// The deactivation path already cleared stale touch state. On resume, refresh
+	// the viewport bounds and redraw the cursor without cancelling a new interaction.
+	if (FSlateApplication::IsInitialized())
+	{
+		RefreshBoundsFromWindow(FSlateApplication::Get());
+	}
+	SyncVisualCursor();
 }
