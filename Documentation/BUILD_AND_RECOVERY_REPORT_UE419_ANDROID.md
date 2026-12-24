@@ -1241,3 +1241,32 @@ Purpose:
 The prior full-source dry-run estimated 5,863,244,144 compressed bytes (5.461 GiB), representing the current Linux-default selection, not an Android-only subset. The runner previously showed roughly 85–90 GB free. The new job has a 150-minute timeout and performs no engine build or APK packaging yet.
 
 Important: this is the first workflow authorized to perform the real Epic dependency payload download. It does not run Setup.sh, UpdateDeps.sh, or --all. It does not modify master or PR #1, and it uses no paid runner. Since GitHub-hosted runners are ephemeral, the downloaded tree exists only during this job; the run's actual conclusion and post-download disk figures must be checked before planning the engine build. The workflow is triggered by its commit; no download success is claimed at report time.
+
+
+## 45. Real GitDependencies acquisition blocked by Epic CDN HTTP 403 — 2026-12-24
+
+Run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51540665461
+Job ID: `159288555517`.
+Workflow commit: `5a4262981fb59d0e6b1bdad1afd5864afe8f4859`.
+Conclusion: **failure**.
+
+Verified sequence:
+1. Authenticated checkout of Epic `4.19.0-release` succeeded; the runner reached commit `8e4560b`.
+2. Runner began with approximately 85 GB free disk and 14 GiB available RAM.
+3. Official NDK r12b downloaded and its SHA-1 matched `170a119bfa0f0ce5dc932405eaa3a7cc61b27694`.
+4. Mono/xbuild successfully compiled the UE 4.19 GitDependencies utility.
+5. GitDependencies started processing the expected 29,916 paths, with NDKROOT set and Linux defaults excluding Win32, Win64, and Mac.
+6. The first dependency payload request to `http://cdn.unrealengine.com/dependencies/...` returned **HTTP 403 Forbidden**. GitDependencies exited with code 1 immediately. No evidence of any dependency pack being downloaded; the job did not reach post-download disk verification.
+
+Diagnosis:
+- This is a remote CDN access/authorization/transport rejection, not a local disk-capacity, NDK, Mono, xbuild, or GitDependencies compilation failure.
+- The inventory's 5.461 GiB compressed estimate remains an estimate only; the dependency payloads have not been acquired.
+- The job's source checkout, NDK, and build tools were ephemeral and were discarded with the runner.
+
+Next diagnostic step:
+- Test the same exact CDN object URL using HTTP and HTTPS from a fresh free runner, recording only HTTP status/headers (no credentials or tokens).
+- Inspect whether the UE 4.19 GitDependencies manifest BaseUrl can be safely overridden in the temporary checkout. Do not change the tracked source or report a successful acquisition unless actual payload files pass hash/size verification.
+- If HTTPS is accepted, test a controlled one-object fetch before retrying the full 5.461 GiB plan. If both schemes return 403, stop repeated downloads and investigate official Epic access/support or a documented alternative source; do not seek unauthorized mirrors or bypasses.
+
+No dependency payloads acquired, no engine build, project build, cook, APK, installation, or phone test. No paid service used. `master` remains unchanged and PR #1 remains unmerged.
