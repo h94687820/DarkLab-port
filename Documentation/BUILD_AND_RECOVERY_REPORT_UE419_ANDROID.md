@@ -2565,3 +2565,13 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - The Git repository does contain a `Content/` tree (384 entries observed, including maps, Blueprints, audio and other assets), so the missing content in APK is a packaging/staging issue, not evidence that the source project has no content.
 - Corrected interpretation: the uploaded 44.9 MB file proves that the Android launcher/native library APK can be assembled and structurally checked. It does NOT prove a complete game APK, successful game launch, or Path A functionality. Do not ask the user to install this as a playable build yet.
 - Next technical task: inspect the Android staging/OBB generation path, verify that `Saved/StagedBuilds/Android.obb` (or the expected cooked `.pak` payload) is created and non-empty, preserve it in the checkpoint, then package it and validate that the final APK or separate expansion file contains the cooked game assets. Continue to preserve ARM64 as a separate outstanding requirement.
+
+
+## 115. Root cause identified and Android Cook/Stage pipeline added
+
+- Audited the uploaded APK artifact itself: the 44.9 MB APK contained the Android shell and ARMv7 native library, but no cooked `.pak`/OBB assets. It is not a complete playable game package.
+- Confirmed the current Android workflow only invoked `Build.sh DarkLab Android Development`; this compiles native targets and reaches legacy Gradle packaging, but does not invoke Unreal Automation Tool's `BuildCookRun` cook/stage pipeline.
+- Project settings already request `bPackageDataInsideApk=True`, `UsePakFile=True`, and list `/Game/Maps/TestMap` plus `/Game/Maps/MenuMap` in `MapsToCook`. The issue is that these settings were never acted on by a CookRun operation.
+- Added a dedicated `RunUAT.sh BuildCookRun` step to `.github/workflows/ue419-darklab-android-build.yml` on branch `ci/free-runner-preflight`, commit `f0818a831d256438f4808dd658bdde5c4ba77965`. It runs Android Development `-build -cook -stage -pak -skippackage`, then requires a non-empty `.pak` or `.obb` payload larger than 1 MiB and uploads `Saved/StagedBuilds/` as artifact `darklab-android-cooked-content`.
+- This is a workflow change only. Cook/stage success, payload existence, payload integration into APK, and device execution remain unverified until the new Actions run completes.
+- Existing APK artifact remains incomplete and must not be treated as a playable build. ARM64 APK also remains outstanding.
