@@ -176,6 +176,11 @@ jobs:
           test -f "$SDK_ROOT/platforms/android-26/android.jar"
           test -x "$SDK_ROOT/build-tools/26.0.2/aapt"
           test -x "$SDK_ROOT/build-tools/26.0.2/zipalign"
+          # UE 4.19's AndroidAARHandler enumerates SDK_ROOT/extras unconditionally.
+          # Modern command-line SDK installs may omit this legacy directory entirely.
+          mkdir -p "$SDK_ROOT/extras"
+          test -d "$SDK_ROOT/extras"
+          echo "RESULT=UE419_LEGACY_ANDROID_SDK_LAYOUT_READY"
           echo "RESULT=ANDROID_SDK_API26_READY"
 
       - name: Set up JDK 8 for UE 4.19 legacy Android packaging
