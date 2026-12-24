@@ -1755,3 +1755,17 @@ This supplies the mapping needed for exact accounting: selected dry-run paths â†
 - Expected outputs: unique selected paths/blobs/packs, missing mapping counts, exact compressed bytes and expanded bytes. Any missing mapping causes the audit to fail rather than produce a misleading total.
 
 No bulk dependency packs downloaded; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 71. Pack-accounting parser correction â€” 2026-12-24
+
+The first accounting workflow run completed at the Actions level, but its output exposed a parser defect: the Python regex was double-escaped and matched zero `Add` paths. It consequently printed a zero-byte total, which is **not a valid dependency size** and must not be used. The successful workflow status only confirmed that the script ran; it did not validate the accounting result.
+
+Correction:
+- Changed the expression to match actual `Add <path>` lines.
+- Added a hard failure if zero paths are parsed, preventing another false zero-byte pass.
+- No dependency packs were downloaded.
+
+Corrected workflow commit: `eacb086c0c510e58462ba4cc60391023a0392aa2`. A fresh run is triggered by this commit; its result must show non-zero selected paths, pack counts, and byte totals before proceeding.
+
+No bulk dependency packs downloaded; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
