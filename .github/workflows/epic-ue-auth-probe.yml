@@ -28,7 +28,8 @@ jobs:
             exit 2
           fi
 
-          AUTH_HEADER="$(printf 'x-access-token:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          # Personal access tokens use the GitHub account username for HTTPS basic auth.
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
           unset UE_SOURCE_TOKEN
 
           set +e
