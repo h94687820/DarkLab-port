@@ -1612,3 +1612,21 @@ The official Pack schema was confirmed, but the precise URL composition must be 
 No CDN request or pack download has been made in this step. Once the URL builder is confirmed, test one small official pack with a bounded range request, then verify the full payload hash if reachable.
 
 No dependency payload pack acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
+
+
+## 62. Exact Epic GitDependencies pack URL confirmed; one-pack test queued — 2026-12-24
+
+The exact UE 4.19.0-release source inspection succeeded:
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51543049080
+- Job: `159296389689`.
+- Source commit: `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`.
+- Epic's code constructs the pack URL exactly as: `String.Format("{0}/{1}/{2}", RequiredPack.Manifest.BaseUrl, RequiredPack.Pack.RemotePath, RequiredPack.Pack.Hash)` at `Engine/Source/Programs/GitDependencies/Program.cs:912`.
+
+A controlled workflow was added to use the official release attachment and test only the first pack (expected compressed size 523,058 bytes): first a one-byte range probe, then a full download only if the endpoint responds with HTTP 206 or 200, followed by exact byte-count and SHA-1 comparison against the manifest. It does not run the bulk dependency acquisition.
+- Workflow file: `.github/workflows/ue419-release-manifest-inspection.yml`
+- Commit: `c81834926987c5b7de3d97044b50c9e947bfbdc5`
+- Run status: pending/awaiting Actions discovery at the time of this report update.
+
+This is the first direct test of a pack URL derived from Epic's official release manifest. No pack request result is available yet.
+
+No dependency payload pack acquired yet; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
