@@ -1679,3 +1679,14 @@ Run: https://github.com/h94687820/DarkLab-port/actions/runs/51543415021 (job `15
 This proves the official release attachment, CDN URL construction, pack download, gzip decoding, and integrity verification work for one real pack. It does not yet prove all packs are accessible or that the entire engine dependency set fits in the runner. Next step is a read-only inventory of the official release manifest's Linux + Android required pack set and exact total compressed size before bulk download.
 
 No bulk dependency acquisition started; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 66. Official manifest Linux + Android dry-run inventory queued — 2026-12-24
+
+Following successful verification of the first real pack (section 65), a read-only inventory workflow was added. It checks out UE 4.19.0-release source, installs the verified NDK r12b to enable Android dependency selection, replaces the source-tree manifest with Epic's official release-attached `Commit.gitdeps.xml`, builds GitDependencies, and runs `--dry-run` only. The workflow contains no pack download step.
+- Workflow run: https://github.com/h94687820/DarkLab-port/actions/runs/51543664482
+- Commit: `b0f363b1a26682e6796b26e4036d78766274b40d`
+- Status at this report update: queued.
+- Purpose: confirm the official manifest's Linux + Android dependency selection and inspect the actual required-file/pack summary before committing runner disk to a bulk acquisition.
+
+The first official pack is fully verified using Epic's decompressed-stream SHA-1 procedure. No bulk dependency download started; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
