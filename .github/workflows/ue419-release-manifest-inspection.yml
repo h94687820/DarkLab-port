@@ -67,7 +67,7 @@ jobs:
           blobs={x.attrib['Hash']:x.attrib for x in sections['Blobs']}
           packs={x.attrib['Hash']:x.attrib for x in sections['Packs']}
           log=open(os.path.join(os.environ['RUNNER_TEMP'],'gitdeps-official-dryrun.log'),encoding='utf-8',errors='replace').read()
-          paths=re.findall(r'^Add (.+?)\s*
+          paths=re.findall(r'^Add (.+?)\\s*$',log,re.M)
           unique_paths=set(paths)
           if not unique_paths:
               raise SystemExit('No dry-run Add paths parsed; refusing to report a zero-byte total')
