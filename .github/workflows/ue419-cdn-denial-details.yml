@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Capture CDN denial headers and small response body
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
         run: |
           set -eu
