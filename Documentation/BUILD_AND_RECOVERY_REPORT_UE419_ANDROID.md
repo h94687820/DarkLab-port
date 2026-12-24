@@ -1382,3 +1382,24 @@ Decision:
 - Once Epic provides an authorized route, test one known pack and verify its expected hash before considering the full dependency set.
 
 No dependency payloads acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged.
+
+
+## 52. Official Epic support route identified; dependency access request prepared — 2026-12-24
+
+Official support guidance checked:
+- Epic directs Unreal Engine product issues to the Epic Developer Support Hub: https://dev.epicgames.com/support.
+- Epic's support guidance says private/sensitive developer issues can be submitted through Developer Issue Reporting, but the requester must belong to an organization in the Developer Portal: https://developerissuereporting.epicgames.com/s/.
+- General Epic Games Store support is not the correct channel for Unreal Engine technical support.
+
+Request to Epic should ask for:
+1. Confirmation whether the UE 4.19.0-release GitDependencies CDN endpoint is still supported and accessible.
+2. The official replacement BaseUrl or authorized method to retrieve the exact dependency packs for commit `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`.
+3. If the old CDN is retired/restricted, an Epic-sanctioned archive or alternative delivery route, with hashes/manifests preserved.
+
+Diagnostic evidence:
+- Authenticated GitHub clone of Epic `4.19.0-release` succeeds.
+- GitDependencies source uses manifest `BaseUrl` and has no discovered CLI/environment BaseUrl override.
+- CDN response is HTTP 403 / Amazon S3 `AccessDenied` through CloudFront. A representative request ID from the diagnostic is `HDENY684X6GWG6RZ`.
+- Relevant diagnostic: https://github.com/h94687820/DarkLab-port/actions/runs/51541797764
+
+No Epic ticket has been submitted by automation; this report records the official route and prepared request. No credentials or PAT values included. No dependency payloads acquired; no build/APK; no paid service; `master` unchanged.
