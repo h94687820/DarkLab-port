@@ -1173,3 +1173,11 @@ A new inventory run should now be triggered. The previous zero totals remain inv
 Inspection of the failed workflow file showed stale duplicated Python fragments left behind by the earlier partial text replacement. The job failed before any runner job was created; this was a workflow-file construction error, not an Unreal Engine or GitDependencies failure.
 
 Rewrote the workflow file cleanly in commit `88dcf19544a4bf3ca559f709e1c9976c7b9ba397`. The inventory now parses the raw `tee` output using a simple anchored `Add <path>` expression, which also includes root-level entries such as `.tgitconfig`, then maps paths to manifest File/Blob/Pack records and calculates unique compressed pack bytes. The run is still dry-run only and must not download Epic dependency payloads.
+
+### Section 42 follow-up — runner succeeded; inventory parser still needed correction
+
+Run `51538934637` completed successfully on Ubuntu 22.04.5. It checked out the full UE 4.19 source tree (about 1.19 GB on disk), verified the official NDK r12b checksum, built GitDependencies with Mono/xbuild, and completed the full-source `--dry-run` with exit code 0. No Epic dependency payloads were downloaded.
+
+The size-inventory stage did **not** produce valid totals: its regular expression was over-escaped and matched zero `Add` lines, even though the raw dry-run log clearly contains thousands. The workflow's final PASS marker therefore only reflects the current script's flawed assertion (zero unmatched paths is vacuously true), and must not be treated as an inventory success.
+
+Corrected the parser to match the literal `Add ` prefix in commit `063b594f05b56521943fd2cd1e7932a5a390eff8`. A new run must verify a nonzero path count and complete File/Blob/Pack mapping before any dependency download is considered. This remains a dry-run-only process.
