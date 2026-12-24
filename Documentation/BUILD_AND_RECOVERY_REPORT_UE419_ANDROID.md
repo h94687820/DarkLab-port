@@ -1091,3 +1091,26 @@ Next safe task:
 Inspect GitDependencies' effective manifest/filter code and the manifest Blob metadata, then compute a conservative Android-on-Linux dependency inventory and exact total bytes without downloading payloads. Include any required Linux host tools and Android ARMv7/ARM64 libraries; do not blindly download the full 28,694-path set. Do not run `Setup.sh`, `UpdateDeps.sh`, `--all`, or the real downloader until the filtered list and size are reviewed.
 
 Safety: no paid runner, no changes to master, PR #1 remains unmerged, no engine build/APK/device test yet.
+
+
+## 40. Full-source dependency dry-run inventory launched — 2026-12-24
+
+Reason for the second dry-run:
+- Section 39's first successful dry-run used a sparse checkout containing only GitDependencies, DotNETCommon, and Engine/Build. Therefore many manifest paths outside those folders appeared absent simply because the source files had not been checked out. The 28,694 unique Add paths from that run are not a reliable missing-payload list and must not be used as a download plan.
+
+New workflow:
+`.github/workflows/ue419-gitdeps-full-source-inventory.yml`
+Commit: `446ba6bf3fcba8a33ee58a639026db143e6d51b1`.
+Run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51536324899
+
+The workflow is designed to:
+1. Clone the exact Epic `4.19.0-release` source using the existing secret without exposing credentials.
+2. Expand the checkout from the minimal sparse paths to the complete tracked source tree. Git LFS smudging remains disabled.
+3. Download and checksum-verify official NDK r12b, set `NDKROOT`, and compile GitDependencies.
+4. Run GitDependencies in `--dry-run` mode only against the complete source checkout.
+5. Capture Add path counts, inspect the manifest XML schema, and record source implementation anchors to support a later accurate byte calculation.
+
+Current state at report update: workflow queued; results not yet available.
+
+Safety: no Epic GitDependencies payload download, no Setup.sh, no UpdateDeps.sh, no --all, no paid runner, no full engine build, no APK. Master and PR #1 remain untouched.
