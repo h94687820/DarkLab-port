@@ -275,6 +275,25 @@ jobs:
           print("GOOGLE_PLAY_SERVICES_DRIVE_11_0_4_AAR_VALID")
           PY
               echo "RESULT=GOOGLE_PLAY_SERVICES_DRIVE_11_0_4_VERIFIED"
+              echo "=== Bind generated Gradle project to this runner's verified SDK and NDK ==="
+              python3 - "$GRADLE_ROOT/local.properties" "$ANDROID_HOME" "$NDKROOT" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          values = {}
+          if p.exists():
+              for line in p.read_text(errors="replace").splitlines():
+                  if "=" in line and not line.lstrip().startswith("#"):
+                      key, value = line.split("=", 1)
+                      values[key.strip()] = value.strip()
+          values["sdk.dir"] = sys.argv[2]
+          values["ndk.dir"] = sys.argv[3]
+          p.write_text("\\n".join(f"{k}={v}" for k, v in values.items()) + "\\n")
+          print("GRADLE_LOCAL_PROPERTIES_REBOUND_TO_VERIFIED_SDK_AND_NDK")
+          PY
+              cat "$GRADLE_ROOT/local.properties"
+              test -d "$ANDROID_HOME/platforms/android-26"
+              test -d "$NDKROOT/platforms"
+              test -d "$NDKROOT/platforms/android-21"
               echo "=== Retry only Gradle APK assembly; do not rerun C++ compilation ==="
               cd "$GRADLE_ROOT"
               set +e
@@ -306,6 +325,43 @@ jobs:
           find "$GITHUB_WORKSPACE/Binaries/Android" -maxdepth 3 -type f -printf '%p %s bytes\\n' | tee "$RUNNER_TEMP/android-output.txt"
           test -s "$RUNNER_TEMP/android-output.txt"
           df -h "$RUNNER_TEMP"
+
+      - name: Prepare persistent Gradle packaging checkpoint
+        if: always() && hashFiles('Intermediate/Android/APK/gradle/gradlew') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_ROOT="$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle"
+          test -f "$GRADLE_ROOT/gradlew"
+          test -f "$GRADLE_ROOT/build.gradle"
+          test -d "$GRADLE_ROOT/app"
+          chmod +x "$GRADLE_ROOT/gradlew"
+          mkdir -p "$GRADLE_ROOT/.checkpoint"
+          for f in "$RUNNER_TEMP/darklab-android-build.log" "$RUNNER_TEMP/gradle-packaging-retry.log"; do
+            if [ -f "$f" ]; then cp "$f" "$GRADLE_ROOT/.checkpoint/"; fi
+          done
+          {
+            echo "source_run_id=$GITHUB_RUN_ID"
+            echo "source_commit=$GITHUB_SHA"
+            echo "created_utc=$(date -u +%FT%TZ)"
+            echo "ndkroot_at_build=$NDKROOT"
+            echo "android_home_at_build=$ANDROID_HOME"
+            echo "staged_so_count=$(find "$GRADLE_ROOT" -type f -name '*.so' | wc -l)"
+          } > "$GRADLE_ROOT/.checkpoint/metadata.txt"
+          echo "=== Checkpoint native library inventory ==="
+          find "$GRADLE_ROOT" -type f -name '*.so' -printf '%P %s bytes\\n' | sort
+          cat "$GRADLE_ROOT/.checkpoint/metadata.txt"
+          echo "RESULT=ANDROID_GRADLE_CHECKPOINT_READY"
+
+      - name: Upload persistent Gradle packaging checkpoint
+        if: always() && hashFiles('Intermediate/Android/APK/gradle/gradlew') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-android-gradle-checkpoint
+          path: Intermediate/Android/APK/gradle/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
 
       - name: Upload validated Android APK
         if: success() && hashFiles('artifacts/DarkLab-Android-Development.apk') != ''
