@@ -1977,3 +1977,16 @@ The corrected signature-check run [51549974526](https://github.com/h94687820/Dar
 The failure occurs after SHA-256 output, at the archive extraction command (`tar -xf llvm50.tar.xz`). No Clang version or C++ compile test ran. The previous run did not capture tar's stderr, so its exact extraction error is not yet known. The workflow was amended in commit `2ad3f9b78f86f6b4acf4326c77168f00723896e7` to test the xz stream, list archive entries, capture and print extraction diagnostics, record the exit code and disk state, and upload the extraction log. Diagnostic run: [51550143938](https://github.com/h94687820/DarkLab-port/actions/runs/51550143938), queued at report update time.
 
 This is a packaging/extraction-stage failure, not evidence of compiler incompatibility. The cryptographic signature check is now passing. No engine build has started.
+
+
+## 86. Clang probe diagnostic false failure fixed — 2026-12-24
+
+The diagnostic run [51550143938](https://github.com/h94687820/DarkLab-port/actions/runs/51550143938), job `159319919397`, failed at the archive-listing command, not during archive extraction. Its log shows:
+- GPG detached-signature validation passed with the pinned LLVM release-key fingerprint.
+- Archive size and SHA-256 matched the expected official archive.
+- `xz -t llvm50.tar.xz` passed.
+- `tar -tJf llvm50.tar.xz | head -80` emitted `tar: stdout: write error` because `head` closed the pipe after reading 80 lines while Bash `pipefail` was enabled. The script therefore stopped before running the actual extraction command. The previous report's characterization as an extraction failure was incorrect and is superseded by this diagnosis.
+
+The workflow was corrected to write the complete archive listing to a file before displaying its first 80 lines, and to use `find -print -quit` instead of another early-closing `head` pipeline when locating Clang. The full listing is now preserved as an artifact. This correction changes only the diagnostic workflow; it does not alter the game source or compiler binaries.
+
+Next gate: confirm the new run passes real extraction, Clang/LLD execution, and native C++ compile/link on Ubuntu 22.04. No UE engine build or APK is claimed yet.
