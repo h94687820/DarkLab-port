@@ -1690,3 +1690,18 @@ Following successful verification of the first real pack (section 65), a read-on
 - Purpose: confirm the official manifest's Linux + Android dependency selection and inspect the actual required-file/pack summary before committing runner disk to a bulk acquisition.
 
 The first official pack is fully verified using Epic's decompressed-stream SHA-1 procedure. No bulk dependency download started; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 67. Dry-run inventory attempt failed due to premature token unset; corrected rerun queued — 2026-12-24
+
+The first official-manifest inventory run failed before GitDependencies was invoked:
+- Failed run: https://github.com/h94687820/DarkLab-port/actions/runs/51543664482
+- Job log pinpointed `UE_SOURCE_TOKEN: unbound variable` immediately after NDK r12b checksum verification and before fetching Epic's release manifest attachment.
+- Root cause: the workflow unset `UE_SOURCE_TOKEN` after creating the Git HTTP auth header, then later attempted to use that same token for the authenticated GitHub release asset API. No dependency pack was downloaded and the dry-run did not execute.
+
+Correction: retain the secret only for the required authenticated source/manifest operations, then unset it immediately after the official release manifest asset has been downloaded. The fix was committed to `ci/free-runner-preflight` as `77f5b5db96b1ec17f46993e56e8f83a44bd9242a`.
+- Corrected inventory run: https://github.com/h94687820/DarkLab-port/actions/runs/51543953365
+- Status when recorded: queued.
+- No secret value was printed or added to the report.
+
+The previous successful one-pack integrity verification remains valid (section 65). This failed inventory run does not change that result. No bulk acquisition, engine build, project build/cook, APK, installation, or phone test has occurred. `master` unchanged; PR #1 unmerged; no paid service used.
