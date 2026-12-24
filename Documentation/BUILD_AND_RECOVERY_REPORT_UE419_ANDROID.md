@@ -1353,3 +1353,11 @@ Next diagnostic:
 - If no supported override exists, do not patch URLs to an unverified mirror. Identify an Epic-supported route or ask for a sanctioned dependency archive/access method.
 
 No dependency packs downloaded; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged.
+
+
+## 50. Expanded source inspection queued — 2026-12-24
+
+- Updated `.github/workflows/ue419-cdn-denial-details.yml` to inspect GitDependencies command-line parsing, manifest loading, and all source references to `BaseUrl` / `BaseURL` / `baseurl`.
+- Workflow commit: `7ac59dc39874a7bfde462411948686331f695985`.
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51541797764 (queued at report update).
+- This remains read-only source inspection; no dependency download, engine modification, or paid resource.
