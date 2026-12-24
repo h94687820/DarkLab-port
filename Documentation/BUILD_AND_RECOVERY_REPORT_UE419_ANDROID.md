@@ -1484,3 +1484,25 @@ Next controlled step:
 - If the release asset differs in the intended dependency pack metadata, select one pack and test its exact official URL and expected hash. If it retains the inaccessible CDN endpoint and no authorized route exists, stop rather than assume the XML alone fixes the 403.
 
 No dependency payload pack acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
+
+
+## 56. Source-versus-release manifest comparison workflow queued — 2026-12-24
+
+The release-asset download succeeded in section 55. Before replacing the source-tree manifest or attempting any dependency download, a read-only comparison workflow was created.
+
+Workflow:
+- `.github/workflows/ue419-release-manifest-inspection.yml`
+- Commit: `673efc0fbb560507c5d0fa81edf253cc42f9c00a`
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51542636565
+- Job: `159295033675`
+- Status at report update: queued.
+
+The workflow:
+1. Downloads the exact official release asset through the authenticated GitHub API.
+2. Uses a shallow, blob-filtered checkout of Epic's exact `4.19.0-release` tag.
+3. Reads only `Engine/Build/Commit.gitdeps.xml` from that source ref.
+4. Compares the source manifest and release asset by SHA-256, XML root attributes, File/Blob/Pack counts, byte identity, and a bounded diff excerpt.
+
+No engine source or DarkLab files are modified by this comparison. No dependency pack download is attempted. Next decision depends on the comparison result; the release manifest's unchanged CDN BaseUrl means it must not be assumed to bypass the 403 by itself.
+
+No dependency payload acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
