@@ -1705,3 +1705,21 @@ Correction: retain the secret only for the required authenticated source/manifes
 - No secret value was printed or added to the report.
 
 The previous successful one-pack integrity verification remains valid (section 65). This failed inventory run does not change that result. No bulk acquisition, engine build, project build/cook, APK, installation, or phone test has occurred. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 68. Official Epic release-manifest Linux + Android dry-run passed — 2026-12-24
+
+Corrected run: https://github.com/h94687820/DarkLab-port/actions/runs/51543953365 (job `159299383336`) completed successfully.
+- Epic source checkout at exact UE 4.19.0-release commit succeeded.
+- Official NDK r12b downloaded and SHA-1 verified.
+- Official release-attached `Commit.gitdeps.xml` downloaded through GitHub's authenticated release-assets API.
+- GitDependencies built successfully with Mono/xbuild.
+- `NDKROOT` was set before dependency selection, activating the Android dependency selection path.
+- GitDependencies reported: `Checking dependencies (excluding Win32, Win64, Mac)...` and exited 0.
+- The dry-run log contains 29,915 unique `Add` paths (no duplicate paths), plus the initial check line. Artifact: `ue419-official-manifest-linux-android-dryrun`, ID `17749589353`, 181,058 bytes compressed; the expanded text log is 2,501,127 bytes.
+- Runner capacity after checkout, NDK, manifest and Mono setup: 146 GiB filesystem, 65 GiB used, 81 GiB available.
+- No dependency payload pack was downloaded; this was strictly a dry-run.
+
+Important: 29,915 is the selected file-path count, not the pack count or total download size. The dry-run output does not itself report exact selected compressed pack bytes. Before bulk acquisition, the next step is to calculate the exact set of manifest packs and sum their `CompressedSize` values for the selected paths, then compare the total and extraction footprint against runner capacity. The previously measured 5.461 GiB figure was for an earlier source-manifest selection and must not be reused as the official-release-manifest total.
+
+No bulk dependency acquisition, engine build, project build/cook, APK, installation, or phone test has occurred. `master` unchanged; PR #1 unmerged; no paid service used.
