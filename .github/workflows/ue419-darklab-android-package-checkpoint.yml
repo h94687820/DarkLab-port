@@ -127,7 +127,7 @@ jobs:
                       values[key.strip()] = value.strip()
           values["sdk.dir"] = sys.argv[2]
           values["ndk.dir"] = sys.argv[3]
-          path.write_text("\\n".join(f"{k}={v}" for k, v in values.items()) + "\\n")
+          path.write_text("\n".join(f"{k}={v}" for k, v in values.items()) + "\n")
           print("CHECKPOINT_LOCAL_PROPERTIES_REBOUND")
           PY
           cat "$GRADLE_ROOT/local.properties"
