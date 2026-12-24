@@ -1907,3 +1907,24 @@ Source review caught and corrected an ordering defect before treating the workfl
 Expected workload from the verified inventory is 2,781 packs, 6,558,843,320 compressed bytes (6.108 GiB), and 19,306,537,704 expanded bytes (17.981 GiB). The workflow requires at least 35 GB free before starting. It does not yet claim that the full set has downloaded. The runner's filesystem is temporary; this workflow is an acquisition/verification stage, not a persistent dependency archive or an APK build.
 
 Current status: waiting for the corrected workflow run and its logs. No full dependency acquisition result is claimed; no engine build, project build/cook, APK, installation, or phone test. master unchanged; PR #1 unmerged; Path B not started; no paid service used.
+
+
+## 80. Full official Linux + Android dependency acquisition passed — 2026-12-24
+
+Workflow run: [51547824349](https://github.com/h94687820/DarkLab-port/actions/runs/51547824349)  
+Job: `159312218256` — success. This is the corrected run from workflow commit `9b86d1c2d5489d0590fe338cb3b27359ce396483`. The earlier run `51547809941` from the pre-correction workflow commit failed and is not used as evidence.
+
+Verified full acquisition:
+- GitDependencies completed the selected dependency update to 100%: 29,915 / 29,915 selected paths.
+- Downloaded progress reached 6,255.1 / 6,255.1 MiB.
+- The post-acquisition GitDependencies dry-run exited successfully.
+- `REMAINING_MISSING_PATHS=0`.
+- Terminal marker: `RESULT=ALL_SELECTED_LINUX_ANDROID_DEPENDENCIES_ACQUIRED_AND_VERIFIED`.
+- Final runner disk: 146 GiB total, 87 GiB used, 59 GiB available.
+- Acquisition and post-check logs were uploaded as artifact ID `17752394413` (37,125 bytes); the dependency payloads themselves were not uploaded as an artifact.
+
+This is a successful acquisition and GitDependencies integrity-validation result for the selected Linux + Android dependency set. It is not an engine compile, project compile/cook, APK, install, or phone test.
+
+Important persistence constraint: GitHub-hosted runner storage is temporary and was destroyed after this job. The next build workflow must perform acquisition and the subsequent UE4.19 engine/project build steps in the same job (or explicitly transfer a durable verified cache); do not assume these dependencies remain available in the next run. Before launching the long build, inspect/prepare the UE4.19 Linux host toolchain because the earlier host inspection found Ubuntu 22.04 lacks the expected clang-5.0/lld-5.0 packages.
+
+`master` unchanged; PR #1 unmerged; Path B not started; no paid service used.
