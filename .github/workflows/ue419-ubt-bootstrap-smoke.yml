@@ -91,7 +91,7 @@ jobs:
           tar -xJf llvm50.tar.xz -C llvm50
           CLANG_BIN="$(find llvm50 -maxdepth 6 \( -type f -o -type l \) -path '*/bin/clang' -print -quit)"
           test -n "$CLANG_BIN"
-          LLVM_ROOT="$(dirname "$(dirname "$CLANG_BIN")")"
+          LLVM_ROOT="$(cd "$(dirname "$(dirname "$CLANG_BIN")")" && pwd)"
           echo "$LLVM_ROOT/bin" >> "$GITHUB_PATH"
           echo "LLVM_ROOT=$LLVM_ROOT" >> "$GITHUB_ENV"
           "$LLVM_ROOT/bin/clang" --version
@@ -105,7 +105,10 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/ue419/Engine"
           echo "=== Verify selected native compiler ==="
+          echo "LLVM_ROOT=$LLVM_ROOT"
+          echo "Selected clang path: $(command -v clang)"
           clang --version
+          test "$(readlink -f "$(command -v clang)")" = "$(readlink -f "$LLVM_ROOT/bin/clang")"
           clang --version | grep -q "^clang version 5\\.0\\.0"
           echo "=== Verify UBT source and build entrypoints ==="
           test -f Engine/Source/Programs/UnrealBuildTool/UnrealBuildTool.csproj
