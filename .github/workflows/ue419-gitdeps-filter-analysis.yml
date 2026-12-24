@@ -1,0 +1,80 @@
+name: UE 4.19 GitDependencies Filter Analysis
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-gitdeps-filter-analysis.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-filters:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Inspect exact filter semantics and manifest footprint
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          test -n "${UE_SOURCE_TOKEN:-}"
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+          mkdir -p "$RUNNER_TEMP/ue419-gitdeps-filter"
+          cd "$RUNNER_TEMP/ue419-gitdeps-filter"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          git sparse-checkout init --cone
+          git sparse-checkout set Engine/Source/Programs/GitDependencies Engine/Build/BatchFiles Engine/Build
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+          sudo apt-get update
+          sudo apt-get install -y ripgrep python3
+
+          echo "=== GitDependencies argument parsing and platform defaults ==="
+          sed -n '80,255p' Engine/Source/Programs/GitDependencies/Program.cs
+          echo "=== GitDependencies include/exclude matching ==="
+          sed -n '830,875p' Engine/Source/Programs/GitDependencies/Program.cs
+          sed -n '1,120p' Engine/Source/Programs/GitDependencies/IgnoreFile.cs
+          echo "=== GitDependencies shell wrapper ==="
+          cat Engine/Build/BatchFiles/Linux/GitDependencies.sh
+
+          echo "=== Manifest file paths grouped by top-level folder ==="
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+          p='Engine/Build/Commit.gitdeps.xml'
+          root=ET.parse(p).getroot()
+          print('root:', root.tag, root.attrib)
+          files=root.findall('.//File')
+          print('file_count:',len(files))
+          c=Counter()
+          examples={}
+          for f in files:
+              name=f.attrib.get('Name','').replace('\\','/')
+              top=name.split('/')[0] if name else '(empty)'
+              c[top]+=1
+              examples.setdefault(top,[])
+              if len(examples[top])<8: examples[top].append(name)
+          for k,n in c.most_common():
+              print(f'{k}: {n} files; examples={examples[k]}')
+          for node in root.iter():
+              if node.tag.lower() in ('pack','blob'):
+                  print('payload_metadata:',node.tag,node.attrib)
+                  break
+          PY
+
+          echo "=== Project and engine dependency manifests ==="
+          find Engine -name '*.gitdeps.xml' -type f -print | sort | head -300
+          echo "=== Dependency ignore files ==="
+          find Engine -maxdepth 4 -iname '*ignore*' -type f -print | head -100
+          echo "=== Result ==="
+          git config --local --unset http.https://github.com/.extraheader || true
+          echo "RESULT=UE419_GITDEPS_FILTER_ANALYSIS_COMPLETE"
