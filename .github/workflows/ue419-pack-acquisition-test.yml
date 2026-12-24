@@ -1,0 +1,134 @@
+name: UE 4.19 controlled official dependency pack acquisition test
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-pack-acquisition-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack-test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Select ten official Linux and Android packs, download, and verify
+        env:
+          UE_SOURCE_TOKEN: \${{ secrets.UE_SOURCE_TOKEN }}
+        shell: bash
+        run: |
+          set +x
+          set -euo pipefail
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w0)"
+          mkdir -p "$RUNNER_TEMP/ue419" "$RUNNER_TEMP/packs"
+          cd "$RUNNER_TEMP/ue419"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          git sparse-checkout init --cone
+          git sparse-checkout set Engine/Source/Programs/GitDependencies Engine/Source/Programs/DotNETCommon Engine/Build/BatchFiles Engine/Build
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+          git sparse-checkout disable
+
+          curl -fLsS --retry 3 https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip -o "$RUNNER_TEMP/ndk.zip"
+          echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  $RUNNER_TEMP/ndk.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
+
+          curl -fsSL -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.19.0-release" -o release.json
+          ASSET_ID="$(python3 -c "import json; d=json.load(open('release.json')); print(next(x['id'] for x in d['assets'] if x['name']=='Commit.gitdeps.xml'))")"
+          curl -fLsS -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/octet-stream" "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" -o Engine/Build/Commit.gitdeps.xml
+          unset UE_SOURCE_TOKEN
+
+          sudo apt-get update
+          sudo apt-get install -y mono-devel mono-xbuild
+          PROJECT="$(find Engine/Source/Programs/GitDependencies -maxdepth 3 -name '*.csproj' -print -quit)"
+          xbuild "$PROJECT" /verbosity:minimal /p:Configuration=Development
+          EXE="$(find Engine/Source/Programs/GitDependencies -type f -iname 'GitDependencies.exe' -print -quit)"
+          test -n "$EXE"
+
+          set +e
+          mono "$EXE" --root="$PWD" --dry-run 2>&1 | tee "$RUNNER_TEMP/gitdeps-dryrun.log"
+          DRY_STATUS=\${PIPESTATUS[0]}
+          set -e
+          test "$DRY_STATUS" -eq 0
+
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET, os
+          root=ET.parse('Engine/Build/Commit.gitdeps.xml').getroot()
+          sections={x.tag:x for x in list(root)}
+          files={x.attrib['Name']:x.attrib['Hash'] for x in sections['Files']}
+          blobs={x.attrib['Hash']:x.attrib for x in sections['Blobs']}
+          packs={x.attrib['Hash']:x.attrib for x in sections['Packs']}
+          with open(os.path.join(os.environ['RUNNER_TEMP'],'gitdeps-dryrun.log'),encoding='utf-8',errors='replace') as f:
+              paths={line[4:].strip() for line in f if line.startswith('Add ')}
+          if not paths:
+              raise SystemExit('No selected paths found in dry-run')
+          blob_hashes=set()
+          missing=[]
+          for path in paths:
+              h=files.get(path)
+              if h not in blobs:
+                  missing.append(('blob',path,h))
+              else:
+                  blob_hashes.add(h)
+          if missing:
+              raise SystemExit(f'Missing blob mappings: {len(missing)}')
+          pack_hashes={blobs[h]['PackHash'] for h in blob_hashes}
+          if any(h not in packs for h in pack_hashes):
+              raise SystemExit('Missing pack metadata')
+          chosen=[]
+          for h in pack_hashes:
+              p=packs[h]
+              chosen.append((h,p['RemotePath'],int(p['CompressedSize']),int(p['Size'])))
+          chosen.sort(key=lambda x:(x[1],x[0]))
+          if len(chosen)<10:
+              raise SystemExit('Fewer than ten selected packs')
+          chosen=chosen[:10]
+          with open(os.path.join(os.environ['RUNNER_TEMP'],'selected-packs.tsv'),'w') as f:
+              for row in chosen:
+                  f.write('\t'.join(map(str,row))+'\n')
+          print('SELECTED_PATHS',len(paths))
+          print('SELECTED_PACK_TOTAL',len(pack_hashes))
+          print('CONTROLLED_TEST_PACKS',len(chosen))
+          print('TEST_COMPRESSED_BYTES',sum(x[2] for x in chosen))
+          print('TEST_EXPANDED_BYTES',sum(x[3] for x in chosen))
+          PY
+
+          echo "=== Download and verify ten official packs ==="
+          count=0
+          while IFS=$'\t' read -r HASH REMOTE COMPRESSED EXPANDED; do
+            count=$((count+1))
+            URL="http://cdn.unrealengine.com/dependencies/$REMOTE/$HASH"
+            ZIP="$RUNNER_TEMP/packs/$HASH.gz"
+            RAW="$RUNNER_TEMP/packs/$HASH.raw"
+            echo "PACK_BEGIN index=$count hash=$HASH expected_compressed=$COMPRESSED expected_expanded=$EXPANDED"
+            curl --fail --location --show-error --silent --retry 2 --retry-all-errors --connect-timeout 20 --max-time 300 "$URL" -o "$ZIP"
+            ACTUAL_COMPRESSED="$(stat -c%s "$ZIP")"
+            test "$ACTUAL_COMPRESSED" -eq "$COMPRESSED"
+            gzip -dc "$ZIP" > "$RAW"
+            ACTUAL_EXPANDED="$(stat -c%s "$RAW")"
+            ACTUAL_SHA1="$(sha1sum "$RAW" | cut -d' ' -f1)"
+            test "$ACTUAL_EXPANDED" -eq "$EXPANDED"
+            test "$ACTUAL_SHA1" = "$HASH"
+            echo "PACK_VERIFIED index=$count hash=$HASH compressed=$ACTUAL_COMPRESSED expanded=$ACTUAL_EXPANDED sha1=$ACTUAL_SHA1"
+            rm -f "$ZIP" "$RAW"
+          done < "$RUNNER_TEMP/selected-packs.tsv"
+          test "$count" -eq 10
+          echo "RESULT=TEN_OFFICIAL_PACKS_DOWNLOADED_AND_VERIFIED"
+          df -h "$RUNNER_TEMP"
+      - name: Preserve selection and verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-ten-pack-verification
+          path: |
+            \${{ runner.temp }}/selected-packs.tsv
+            \${{ runner.temp }}/gitdeps-dryrun.log
+          if-no-files-found: ignore
+          retention-days: 7
