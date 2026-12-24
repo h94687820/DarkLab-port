@@ -2179,3 +2179,17 @@ Commit الإصلاح: f2b657378bf87876175faaa3c404f1dd33c25e8f
 النتيجة الجديدة ما زالت بانتظار تشغيل GitHub Actions. لا يوجد نجاح ترجمة C++ أو APK حتى الآن.
 
 القيود والحماية: التعديل محصور في نسخة المحرك المؤقتة في job، ولا ينفذ `git clean -xfd` أو `UpdateDeps.sh`، ولا يغيّر `master`، ولا يدمج PR #1، ولا يبدأ Path B.
+
+
+## 95. تصحيح ترتيب تطبيق sys/sysctl.h patch — 2026-12-24
+
+تشغيل Linux build رقم [51559845252](https://github.com/h94687820/DarkLab-port/actions/runs/51559845252) فشل في خطوة استعادة المصدر قبل تنزيل الاعتماديات:
+- سجل Git: `warning: refs/tags/4.19.0-release ... is not a commit!`
+- أمر `grep` لم يجد `Engine/Source/Runtime/Core/Public/Linux/LinuxSystemIncludes.h`.
+- السبب: كتلة تعديل الملف كانت تسبق `git checkout --detach 4.19.0-release`؛ أي أن ملفات شجرة العمل لم تكن قد أُنشئت بعد.
+- لذلك لم يصل التشغيل إلى GitDependencies أو Clang أو Build.sh، ولا يمكن اعتباره اختباراً لنجاح إصلاح sysctl.
+
+تم تصحيح ترتيب Workflow بحيث ينفذ checkout أولاً، ويتحقق من وجود الملف، ثم يطبق التعديل على نسخة المحرك المؤقتة. لا يتم تعديل ملفات Epic داخل مستودع اللعبة.
+
+Workflow fix commit: 5e9edec173c3272182ad3c63ee34661188f192ab
+الحالة: الإصلاح محفوظ على `ci/free-runner-preflight`، بانتظار تشغيل جديد. لا يوجد APK أو نتيجة C++ build ناجحة حتى الآن.
