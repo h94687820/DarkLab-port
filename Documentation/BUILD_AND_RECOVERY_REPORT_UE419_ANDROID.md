@@ -1959,3 +1959,12 @@ No engine build has started. Do not use Clang 14 for UE4.19. The next gate is su
 The corrected probe run [51549779324](https://github.com/h94687820/DarkLab-port/actions/runs/51549779324), job `159318701594`, has started. Its active step is downloading the official LLVM 5.0.0 Ubuntu 16.04 x86_64 archive, fetching the detached signature and public key, verifying the signature, extracting the compiler, checking Clang/LLD, and compiling/linking a minimal C++ executable on Ubuntu 22.04. No success is claimed until the final marker `OFFICIAL_LLVM_CLANG50_VERIFIED_ON_UBUNTU2204` appears and the job concludes successfully.
 
 The first run `51549767602` is an earlier attempt with an incorrect `find` depth and is not used as evidence. The corrected run is the sole accepted probe. Full engine build remains blocked pending this result.
+
+
+## 84. Clang 5.0 probe failure diagnosed and signature validation corrected — 2026-12-24
+
+The first official LLVM 5.0.0 probe run [51549779324](https://github.com/h94687820/DarkLab-port/actions/runs/51549779324) failed during `gpg --verify`, before extraction or compiler testing. The archive download succeeded (258,836,764 bytes; SHA-256 `171968549a12d8cf1e308004a1c31450f663359731e1524b952665f80149284b`). GPG reported `Good signature` from Hans Wennborg, fingerprint `B6C8F98282B944E3B0D5C2530FC3042E345AD05D`, but returned a non-zero status because the signing key has since expired. This is not evidence that the archive is corrupt or that Clang is incompatible; no compiler compatibility test was reached.
+
+The probe workflow was corrected in commit `e6ced0246159e06afd42a7dec9728a7fda967143`: it now inspects machine-readable GPG status, requires a `VALIDSIG` record matching the pinned full fingerprint, and rejects `BADSIG`, `ERRSIG`, `NO_PUBKEY`, or `REVKEYSIG`. The key-expiration warning alone is accepted because the detached signature is from 2017 and verifies against the expected key. This does not skip cryptographic signature verification. New run(s) triggered by the correction: [51549974536](https://github.com/h94687820/DarkLab-port/actions/runs/51549974536) and [51549974526](https://github.com/h94687820/DarkLab-port/actions/runs/51549974526); inspect the final job result before treating the compiler as usable.
+
+Next gate remains extraction, Clang/LLD version checks, and a native C++ compile/link test. No UE engine build or APK build has started.
