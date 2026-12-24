@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - ci/free-runner-preflight
-    paths:
-      - .github/workflows/ue419-darklab-linux-build-smoke.yml
-      - Documentation/BUILD_AND_RECOVERY_REPORT_UE419_ANDROID.md
   workflow_dispatch:
 
 permissions:
