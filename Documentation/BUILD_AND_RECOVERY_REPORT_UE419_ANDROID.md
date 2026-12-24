@@ -2216,3 +2216,23 @@ Status: queued/running new verification; Android packaging remains blocked until
 ### 96-A. Hardened exact source replacement
 
 The SIGSTKSZ patch implementation was hardened in workflow commit `23c38f9cd7592b29db605ff403c2131bf75891dc`: it now uses a Python exact-string replacement, requires exactly one occurrence of the legacy expression, and verifies the fixed expression with fixed-string grep. This avoids ambiguity from shell regular-expression escaping. The engine source is still modified only inside the ephemeral runner.
+
+
+## 97. First complete DarkLab Linux Development C++ build passed — 2026-12-24
+
+Run [51561030557](https://github.com/h94687820/DarkLab-port/actions/runs/51561030557), job `159356052667`, completed successfully.
+Verified log evidence:
+- Official selected Linux + Android dependency restore: 29,915/29,915 paths; postcheck `REMAINING_MISSING_PATHS=0`.
+- Clang/Clang++ 5.0.0 and LLD 5.0.0 verified.
+- Temporary runner-only UE 4.19 compatibility patches applied:
+  - Removed obsolete `sys/sysctl.h` include.
+  - Replaced dynamic glibc `SIGSTKSZ` use in the constant expression with a fixed 8192-byte base plus the pre-existing 192 KiB reserve.
+- UnrealHeaderTool compiled successfully.
+- DarkLab game modules compiled, including `Module.DarkLab.gen.cpp` and `Module.DarkLab.cpp`.
+- Final link succeeded: `[379/379] Link (lld) DarkLab`.
+- `DARKLAB_LINUX_BUILD_EXIT_CODE=0`.
+- Output verified: `Binaries/Linux/DarkLab`, 772,010,584 bytes; target metadata `DarkLab.target`, 33,647 bytes.
+- Final marker: `RESULT=DARKLAB_LINUX_DEVELOPMENT_CPP_BUILD_PASS`.
+- Remaining runner disk: 54 GiB.
+
+This is the first complete C++ build of the DarkLab game target on Linux. It is not an Android build, APK, cooked content package, or device test. The runner is ephemeral; engine sources/dependencies and the 736 MiB executable are not retained beyond the run. The next stage is to build the Android target and package/cook the project in one workflow job, reacquiring the engine source and dependencies in that job. Do not infer APK readiness from this Linux success.
