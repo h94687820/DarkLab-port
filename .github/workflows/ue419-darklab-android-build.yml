@@ -240,7 +240,7 @@ jobs:
           for p in files:
               s = p.read_text(errors="replace")
               if "jcenter()" in s:
-                  s2 = s.replace("jcenter()", 'maven { url "https://maven.aliyun.com/repository/public" }' + chr(10) + '        maven { url "https://repo.huaweicloud.com/repository/maven" }' + chr(10) + '        jcenter()')
+                  s2 = s.replace("jcenter()", 'maven { url "https://dl.google.com/dl/android/maven2" }' + chr(10) + '        maven { url "https://maven.aliyun.com/repository/public" }' + chr(10) + '        maven { url "https://repo.huaweicloud.com/repository/maven" }' + chr(10) + '        jcenter()')
                   p.write_text(s2)
                   changed.append(str(p))
           if not changed:
@@ -261,6 +261,20 @@ jobs:
           print("AGP_2_2_2_POM_XML_VALID_AND_JAR_ZIP_VALID")
           PY
               echo "RESULT=UE419_AGP_2_2_2_ALIYUN_MIRROR_VERIFIED"
+              echo "=== Verify legacy Google Play Services Drive AAR from Google's Maven repository ==="
+              DRIVE_AAR_URL="https://dl.google.com/dl/android/maven2/com/google/android/gms/play-services-drive/11.0.4/play-services-drive-11.0.4.aar"
+              curl -fLsS --retry 3 --connect-timeout 20 --max-time 90 "$DRIVE_AAR_URL" -o "$RUNNER_TEMP/play-services-drive-11.0.4.aar"
+              python3 - "$RUNNER_TEMP/play-services-drive-11.0.4.aar" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit("Corrupt AAR member: " + bad)
+              if "AndroidManifest.xml" not in z.namelist():
+                  raise SystemExit("AAR missing AndroidManifest.xml")
+          print("GOOGLE_PLAY_SERVICES_DRIVE_11_0_4_AAR_VALID")
+          PY
+              echo "RESULT=GOOGLE_PLAY_SERVICES_DRIVE_11_0_4_VERIFIED"
               echo "=== Retry only Gradle APK assembly; do not rerun C++ compilation ==="
               cd "$GRADLE_ROOT"
               set +e
@@ -292,6 +306,15 @@ jobs:
           find "$GITHUB_WORKSPACE/Binaries/Android" -maxdepth 3 -type f -printf '%p %s bytes\\n' | tee "$RUNNER_TEMP/android-output.txt"
           test -s "$RUNNER_TEMP/android-output.txt"
           df -h "$RUNNER_TEMP"
+
+      - name: Upload validated Android APK
+        if: success() && hashFiles('artifacts/DarkLab-Android-Development.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-android-development-apk
+          path: artifacts/DarkLab-Android-Development.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Preserve Android build diagnostics
         if: always()
