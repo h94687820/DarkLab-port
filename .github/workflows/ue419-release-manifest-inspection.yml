@@ -45,6 +45,19 @@ jobs:
           ASSET_ID="$(python3 -c "import json; d=json.load(open('release.json')); print(next(x['id'] for x in d['assets'] if x['name']=='Commit.gitdeps.xml'))")"
           curl -fLsS -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/octet-stream" \
             "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" -o Engine/Build/Commit.gitdeps.xml
+          echo "=== Inspect official manifest schema for exact selected-pack accounting ==="
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root=ET.parse('Engine/Build/Commit.gitdeps.xml').getroot()
+          print('ROOT',root.tag,root.attrib)
+          for section in list(root):
+              children=list(section)
+              print('SECTION',section.tag,'count',len(children))
+              for item in children[:2]:
+                  print(' SAMPLE',item.tag,item.attrib)
+                  for child in list(item)[:3]:
+                      print('  CHILD',child.tag,child.attrib, (child.text or '')[:100])
+          PY
           unset UE_SOURCE_TOKEN
           echo "=== Build GitDependencies ==="
           sudo apt-get update
