@@ -27,7 +27,16 @@ jobs:
           curl -fL --retry 3 "https://releases.llvm.org/5.0.0/clang+llvm-5.0.0-linux-x86_64-ubuntu16.04.tar.xz.sig" -o llvm50.tar.xz.sig
           curl -fL --retry 3 "https://releases.llvm.org/5.0.0/hans-gpg-key.asc" -o llvm-release-key.asc
           gpg --batch --import llvm-release-key.asc
-          gpg --batch --verify llvm50.tar.xz.sig llvm50.tar.xz
+          set +e
+          gpg --batch --status-fd 1 --verify llvm50.tar.xz.sig llvm50.tar.xz > signature-status.txt 2>&1
+          GPG_RC=$?
+          set -e
+          cat signature-status.txt
+          # The LLVM signing key has expired since 2017, but the detached
+          # signature itself must still validate against the pinned fingerprint.
+          grep -q '^\[GNUPG:\] VALIDSIG B6C8F98282B944E3B0D5C2530FC3042E345AD05D ' signature-status.txt
+          ! grep -Eq '^\[GNUPG:\] (BADSIG|ERRSIG|NO_PUBKEY|REVKEYSIG) ' signature-status.txt
+          echo "GPG_EXIT_CODE=$GPG_RC (expiry warning accepted only with matching VALIDSIG)"
           echo "ARCHIVE_BYTES=$(stat -c %s llvm50.tar.xz)"
           sha256sum llvm50.tar.xz | tee llvm50.sha256
           tar -xf llvm50.tar.xz
