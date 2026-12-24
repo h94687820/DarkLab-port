@@ -890,3 +890,37 @@ Job ID: `159269281736`
 At the time of this report update the job was still in progress. Do not treat package availability or the final host compatibility verdict as established until its logs are checked.
 
 No full engine setup, third-party dependency download, engine compilation, project build, cook, APK packaging, or device test has been attempted. No paid services used; master and PR #1 remain untouched.
+
+
+## 32. Ubuntu 22.04 host package compatibility checked — 2026-12-24
+
+Corrected inspection run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51534759196
+Job ID: `159269281736`
+Outcome: success; source checkout and package inspection completed.
+
+Actual Ubuntu 22.04 runner versions/commands:
+- Clang/Clang++: Ubuntu Clang 14.0.0.
+- GCC/G++: Ubuntu GCC 11.4.0.
+- Mono: 6.12.0.200.
+- `xbuild`, `resgen`, and `resgen2` are present.
+- `cmake`, `make`, `dotnet`, and `perl` are present.
+- Python 2 command is absent; Python 3 is present.
+- The runner has approximately 86 GB free disk and 14 GiB available RAM at inspection time.
+
+Critical package finding:
+- Epic UE 4.19 Setup.sh's default branch for modern Ubuntu explicitly asks for `clang-5.0` and `lld-5.0`.
+- On this Ubuntu 22.04 runner, apt-cache reports `clang-5.0` Installed none and Candidate none. `lld-5.0` likewise has no available candidate in the configured repositories.
+- `mono-xbuild`, `mono-devel`, and `build-essential` are installed/available.
+- Therefore, running UE 4.19 Setup.sh unchanged on this runner is expected to fail at the obsolete Clang/LLD package install, even though modern Clang 14 and Mono 6.12 commands exist. This is a compatibility obstacle, not yet proof that UE 4.19 cannot build on Ubuntu 22.04 with a separately provisioned compatible compiler/toolchain.
+
+Build path confirmed from source:
+- Linux Build.sh invokes `xbuild` for UnrealBuildTool with target framework v4.5 and then launches UBT under Mono.
+- Setup.sh checks Mono major version >=3 and invokes GitDependencies.sh for GitHub source checkouts.
+- GitDependencies.sh invokes `Engine/Binaries/DotNET/GitDependencies.exe` under Mono.
+- UpdateDeps.sh warns that it runs destructive `git clean -xfd` over dependency directories and should not be run blindly on a working project tree. No such cleanup was executed.
+
+Next investigation:
+Inspect the Epic dependency manifest and Linux SDK/toolchain metadata (including the expected `v11_clang-5.0.0-centos7` toolchain) to determine exactly which host compiler binaries are needed, what GitDependencies downloads, and whether the Android-only packaging route can avoid building a Linux editor target. Do not run GitDependencies or Setup.sh yet.
+
+No engine/project source changes, no third-party dependency downloads, no full build, no APK, and no paid services.
