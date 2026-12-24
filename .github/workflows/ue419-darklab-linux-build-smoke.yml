@@ -1,0 +1,141 @@
+name: UE 4.19 DarkLab Linux C++ build smoke test
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-darklab-linux-build-smoke.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  darklab-linux-build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout DarkLab project sources
+        uses: actions/checkout@v4
+        with:
+          ref: ci/free-runner-preflight
+          lfs: false
+
+      - name: Restore UE 4.19 source, dependencies, and compiler
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        shell: bash
+        run: |
+          set +x
+          set -euo pipefail
+          test -n "${UE_SOURCE_TOKEN:-}"
+          sudo apt-get update
+          sudo apt-get install -y mono-devel mono-xbuild build-essential libtinfo5 libncurses5 xz-utils
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w0)"
+          mkdir -p "$RUNNER_TEMP/ue419"
+          cd "$RUNNER_TEMP/ue419"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+          echo "UE_SOURCE_COMMIT=$(git rev-parse HEAD)"
+
+          echo "=== Install verified NDK r12b ==="
+          curl -fLsS --retry 3 https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip -o "$RUNNER_TEMP/ndk.zip"
+          echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  $RUNNER_TEMP/ndk.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
+          test -d "$NDKROOT"
+
+          echo "=== Build GitDependencies ==="
+          PROJECT="$(find Engine/Source/Programs/GitDependencies -maxdepth 3 -name '*.csproj' -print -quit)"
+          test -n "$PROJECT"
+          xbuild "$PROJECT" /verbosity:minimal /p:Configuration=Development
+          EXE="$(find Engine/Source/Programs/GitDependencies -type f -iname 'GitDependencies.exe' -print -quit)"
+          test -n "$EXE"
+
+          echo "=== Retrieve official Epic release dependency manifest ==="
+          curl -fsSL -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.19.0-release" -o "$RUNNER_TEMP/release.json"
+          ASSET_ID="$(python3 -c "import json; d=json.load(open('$RUNNER_TEMP/release.json')); print(next(x['id'] for x in d['assets'] if x['name']=='Commit.gitdeps.xml'))")"
+          curl -fLsS -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/octet-stream" "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" -o Engine/Build/Commit.gitdeps.xml
+          unset UE_SOURCE_TOKEN
+
+          echo "=== Check disk before dependency acquisition ==="
+          df -h "$RUNNER_TEMP"
+          AVAILABLE_KB="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          test "$AVAILABLE_KB" -gt 35000000
+
+          echo "=== Acquire selected Linux + Android dependencies ==="
+          set +e
+          mono "$EXE" --root="$PWD" 2>&1 | tee "$RUNNER_TEMP/gitdeps-acquisition.log"
+          ACQUIRE_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$ACQUIRE_STATUS" -ne 0 ]; then
+            echo "RESULT=DARKLAB_LINUX_DEPENDENCY_RESTORE_FAILED"
+            exit "$ACQUIRE_STATUS"
+          fi
+          mono "$EXE" --root="$PWD" --dry-run 2>&1 | tee "$RUNNER_TEMP/gitdeps-postcheck.log"
+          REMAINING="$(grep -c '^Add ' "$RUNNER_TEMP/gitdeps-postcheck.log" || true)"
+          echo "REMAINING_MISSING_PATHS=$REMAINING"
+          test "$REMAINING" -eq 0
+          echo "RESULT=DARKLAB_LINUX_DEPENDENCIES_READY"
+
+          echo "=== Download and verify LLVM Clang 5.0.0 ==="
+          cd "$RUNNER_TEMP/ue419"
+          curl -fL --retry 3 "https://releases.llvm.org/5.0.0/clang+llvm-5.0.0-linux-x86_64-ubuntu16.04.tar.xz" -o llvm50.tar.xz
+          echo "171968549a12d8cf1e308004a1c31450f663359731e1524b952665f80149284b  llvm50.tar.xz" | sha256sum -c -
+          mkdir llvm50
+          tar -xJf llvm50.tar.xz -C llvm50
+          CLANG_BIN="$(find llvm50 -maxdepth 6 \( -type f -o -type l \) -path '*/bin/clang' -print -quit)"
+          test -n "$CLANG_BIN"
+          LLVM_ROOT="$(cd "$(dirname "$(dirname "$CLANG_BIN")")" && pwd)"
+          echo "$LLVM_ROOT/bin" >> "$GITHUB_PATH"
+          echo "LLVM_ROOT=$LLVM_ROOT" >> "$GITHUB_ENV"
+          "$LLVM_ROOT/bin/clang" --version
+          "$LLVM_ROOT/bin/clang++" --version
+          "$LLVM_ROOT/bin/ld.lld" --version
+          echo "RESULT=DARKLAB_LINUX_COMPILER_READY"
+
+      - name: Compile DarkLab Linux Development target
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ue419/Engine"
+          echo "=== Verify selected compiler ==="
+          test "$(readlink -f "$(command -v clang)")" = "$(readlink -f "$LLVM_ROOT/bin/clang")"
+          clang --version | grep -q "^clang version 5\\.0\\.0"
+          echo "=== Check remaining disk before C++ compilation ==="
+          df -h "$RUNNER_TEMP"
+          AVAILABLE_KB="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          echo "AVAILABLE_KB_BEFORE_BUILD=$AVAILABLE_KB"
+          test "$AVAILABLE_KB" -gt 30000000
+          echo "=== Compile DarkLab Linux Development target ==="
+          set +e
+          Engine/Build/BatchFiles/Linux/Build.sh DarkLab Linux Development -project="$GITHUB_WORKSPACE/DarkLab.uproject" -NoHotReloadFromIDE 2>&1 | tee "$RUNNER_TEMP/darklab-linux-build.log"
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "DARKLAB_LINUX_BUILD_EXIT_CODE=$BUILD_STATUS"
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            echo "RESULT=DARKLAB_LINUX_CPP_BUILD_FAILED"
+            exit "$BUILD_STATUS"
+          fi
+          echo "=== Verify generated game target executable ==="
+          find "$GITHUB_WORKSPACE/Binaries/Linux" -maxdepth 2 -type f -name 'DarkLab*' -printf '%p %s bytes\\n' | tee "$RUNNER_TEMP/darklab-linux-output.txt"
+          test -s "$RUNNER_TEMP/darklab-linux-output.txt"
+          echo "RESULT=DARKLAB_LINUX_DEVELOPMENT_CPP_BUILD_PASS"
+          df -h "$RUNNER_TEMP"
+
+      - name: Preserve build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-darklab-linux-build-diagnostics
+          path: |
+            ${{ runner.temp }}/gitdeps-acquisition.log
+            ${{ runner.temp }}/gitdeps-postcheck.log
+            ${{ runner.temp }}/darklab-linux-build.log
+            ${{ runner.temp }}/darklab-linux-output.txt
+          if-no-files-found: ignore
+          retention-days: 7
