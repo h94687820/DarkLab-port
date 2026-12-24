@@ -2630,3 +2630,15 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Workflow الاستعادة/التغليف المنفصل هو `.github/workflows/ue419-darklab-android-package-checkpoint.yml`، ويجب أن يستعيد الـ artifacts من run `51624485354` دون استدعاء Build.sh أو إعادة Compile.
 - لا يملك اتصال GitHub المتاح إجراء Cancel workflow run؛ لذلك لم يتم تأكيد إيقاف التشغيل الجاري `51629940232` من طرف المساعد. يمكن إلغاؤه يدوياً من صفحة التشغيل.
 - لا يعني نجاح استعادة checkpoint أو Gradle packaging أن اللعبة الكاملة جاهزة؛ يجب لاحقاً إكمال Cook/Stage والتحقق من وجود محتوى اللعبة (.pak/.obb) قبل تسليم APK قابل للعب.
+
+
+
+## 121. إنشاء مسار Cook مستقل يستعيد نقاط الحفظ ولا يعيد Compile Android (2026-12-24)
+
+- تمت مراجعة التشغيل 51629940232 وسجلاته. خطوة استعادة مصدر Unreal Engine والاعتماديات اكتملت بنجاح في ذلك التشغيل، لكن فحص Cook كان يستخدم `test -x RunUAT.sh`؛ أي أنه اشترط أن يكون السكربت قابلاً للتنفيذ مباشرة. هذا الشرط لم يتحقق، فتم تخطي Cook مع `exit 0` رغم أن ملف المشروع ومصدر المحرك كانا موجودين. لذلك لم ينشأ أي Cooked Content.
+- أُنشئ Workflow مستقل `.github/workflows/ue419-darklab-android-cook-checkpoint.yml` على فرع `ci/free-runner-preflight`، commit `1c2b600f0b82ecebe49c1ee9df7649d6b28a8ddf`، ثم ضُبط trigger محدود لتشغيل هذا الـWorkflow وحده عند تعديل ملفه، commit `1a0c18afd5d902ac442665c4882d5d67f6653a74`.
+- الـWorkflow يستعيد من التشغيل 51629940232 نقطتي `darklab-android-compile-checkpoint` (10,042,208,859 bytes) و`darklab-android-gradle-checkpoint` (2,387,077,773 bytes)، ويتحقق من وجود ملفات Android native وملفات Gradle قبل المتابعة. لا يستدعي `Build.sh DarkLab Android` ولا يعيد Compile Android.
+- تم تصحيح فحص UAT إلى التحقق من وجود `RunUAT.sh` كملف ثم تشغيله صراحة عبر `bash`، بدلاً من شرط executable الذي تسبب في التخطي السابق. لم يعد هناك مسار نجاح يسمح بتخطي Cook عند غياب المتطلبات؛ الفحوص تفشل صراحة.
+- بعد استعادة المصدر والاعتماديات، يبني الـWorkflow هدف Linux `UE4Editor` فقط عند غياب `UE4Editor-Cmd`، وهو محرك المضيف المطلوب لتشغيل Cook. ثم يشغّل UAT مع `-cook -stage -pak -skipbuild -skippackage` حتى لا يعيد بناء هدف Android أو APK، ويشترط ملفات PAK/OBB فعلية أكبر من 1 MiB مع حفظ SHA-256.
+- قيد مهم: نقاط الحفظ الحالية لا تحتوي شجرة مصدر Unreal Engine أو حزم GitDependencies؛ كانت هذه الملفات على runner مؤقت وانتهت بانتهاء التشغيل. لذلك لا يمكن استعادة هذه المكونات من Checkpoint Android، ويظل تنزيل مصدر المحرك واعتماديات Linux+Android (المجموعة المحددة سابقاً 6.108 GiB مضغوطة) ضرورياً لهذه المرحلة. التوفير المؤكد هو تخطي إعادة Compile DarkLab Android الطويل، لا إلغاء اعتماديات المحرك التي يحتاجها UAT.
+- لم يتم بعد تأكيد نجاح استعادة نقاط الحفظ في الـWorkflow الجديد أو بناء UE4Editor-Cmd أو إنتاج PAK/OBB؛ تُسجل النتائج بعد انتهاء التشغيل وفحص السجلات والـartifacts.
