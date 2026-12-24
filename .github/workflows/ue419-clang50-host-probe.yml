@@ -39,8 +39,25 @@ jobs:
           echo "GPG_EXIT_CODE=$GPG_RC (expiry warning accepted only with matching VALIDSIG)"
           echo "ARCHIVE_BYTES=$(stat -c %s llvm50.tar.xz)"
           sha256sum llvm50.tar.xz | tee llvm50.sha256
-          tar -xf llvm50.tar.xz
-          ROOT="$(find . -maxdepth 4 -type f -path '*/bin/clang' -printf '%h/..\n' | head -1)"
+          echo "=== Validate xz stream ==="
+          xz -t llvm50.tar.xz
+          echo "=== Archive top-level entries ==="
+          tar -tJf llvm50.tar.xz | head -80
+          echo "=== Extract archive with captured diagnostics ==="
+          set +e
+          tar -xJf llvm50.tar.xz > extract.log 2>&1
+          TAR_RC=$?
+          set -e
+          cat extract.log
+          echo "TAR_EXIT_CODE=$TAR_RC"
+          if [ "$TAR_RC" -ne 0 ]; then
+            echo "=== Disk state after extraction failure ==="
+            df -h .
+            exit "$TAR_RC"
+          fi
+          echo "=== Locate extracted clang binaries ==="
+          find . -maxdepth 6 -type f -path '*/bin/clang' -print
+          ROOT="$(find . -maxdepth 6 -type f -path '*/bin/clang' -printf '%h/..\n' | head -1)"
           test -n "$ROOT"
           echo "LLVM_ROOT=$ROOT"
           "$ROOT/bin/clang" --version
@@ -66,5 +83,6 @@ jobs:
           path: |
             ${{ runner.temp }}/llvm50/llvm50.sha256
             ${{ runner.temp }}/llvm50/llvm50.tar.xz.sig
+            ${{ runner.temp }}/llvm50/extract.log
           if-no-files-found: ignore
           retention-days: 7
