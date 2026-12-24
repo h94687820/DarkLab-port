@@ -1427,3 +1427,28 @@ Next validation:
 5. Verify the acquired pack against the manifest's expected hash before considering any larger download.
 
 No dependency payload pack acquired in this check; no engine build, project build, cook, APK, installation, or phone test. No paid service used; `master` unchanged and PR #1 remains unmerged.
+
+
+## 54. Official release asset download route corrected; API retrieval test queued — 2026-12-24
+
+Epic's official 2023 GitHub dependency-disruption announcement was independently checked. It states that official release versions from UE 4.11 through 5.1.1 need the release-attached replacement `Commit.gitdeps.xml` to restore dependency downloads. This directly includes UE 4.19.0-release. Source: https://forums.unrealengine.com/t/upcoming-disruption-of-service-impacting-unreal-engine-users-on-github/1155880
+
+The first attempt to download the release asset from its browser URL using an HTTP Basic header returned HTTP 404. The release metadata endpoint itself had already returned HTTP 200 and listed the exact asset. This indicates the browser-download URL/authentication path is not suitable for this private repository workflow; it does not invalidate the asset metadata.
+
+Corrective workflow change:
+- Use the authenticated GitHub REST release metadata endpoint to obtain the exact asset ID by matching `Commit.gitdeps.xml`.
+- Download the asset through `GET /repos/EpicGames/UnrealEngine/releases/assets/{asset_id}` with `Accept: application/octet-stream` and the existing Actions secret.
+- Never print or persist the token; unset it after download.
+- Parse the downloaded XML and record byte count, SHA-256, BaseUrl, and File/Blob/Pack counts.
+- Workflow file: `.github/workflows/ue419-release-manifest-inspection.yml`.
+- Corrective commit: `f286742a5c86e904f2d470013c901e8605a49196`.
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51542540837
+- Job ID: `159294706014`, queued at report update.
+
+Next:
+1. Confirm the release asset downloads through the API.
+2. Compare the downloaded manifest to the source-tree manifest.
+3. If its BaseUrl and entries are valid for this release, use it only in the disposable runner checkout and test one exact dependency pack.
+4. Verify the pack hash before any bulk acquisition.
+
+No dependency pack has been acquired yet. No engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
