@@ -2095,3 +2095,10 @@ This is a workflow path-resolution defect, not an LLVM archive, dependency-downl
 Diagnostics artifact: [17753024670](https://github.com/h94687820/DarkLab-port/actions/runs/51552989651/artifacts/17753024670).
 
 At this report update, the correction is being committed and a fresh run must pass the compiler identity check and actually execute `GenerateProjectFiles.sh` before UBT bootstrap can be evaluated. No engine build, APK, or device test is claimed. `master` remains unchanged; PR #1 remains unmerged; Path B has not started; no paid service was used.
+
+
+### 91-A. Corrected UBT workflow relaunched
+
+The absolute-path correction was committed in workflow commit `0f8a3850bb1621250d28b73858a22ec35e6d3af4`. New corrected run: [51554052716](https://github.com/h94687820/DarkLab-port/actions/runs/51554052716), run number 3. It was queued when recorded. The separate general preflight run [51554052999](https://github.com/h94687820/DarkLab-port/actions/runs/51554052999) is not the UBT test and must not be confused with it.
+
+The UBT run must verify that `command -v clang` resolves to `$LLVM_ROOT/bin/clang` and reports version 5.0.0 before invoking `GenerateProjectFiles.sh`. Its outcome remains pending.
