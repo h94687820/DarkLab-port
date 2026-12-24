@@ -89,3 +89,5 @@ jobs:
           du -sh .
           git config --local --unset http.https://github.com/.extraheader || true
           echo "RESULT=UE419_ANDROID_DEPENDENCY_TRACE_COMPLETE"
+
+# Trigger dependency trace.
