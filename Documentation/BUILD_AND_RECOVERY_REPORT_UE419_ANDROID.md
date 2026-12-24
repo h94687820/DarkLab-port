@@ -776,3 +776,27 @@ Next:
 Perform a bounded setup/compatibility preflight using the verified JDK 8, Android SDK API 26/Build Tools 26.0.2, and NDK r12b. Confirm environment wiring, inspect the exact generated Gradle project path/launcher behavior where feasible, and verify the engine's required host dependencies before allocating time to a full build. Keep the workflow within a strict timeout/disk guard and do not download/build the complete engine until this passes.
 
 No game source, master, or PR #1 was modified. No paid service was used.
+
+
+## 28. Combined Android toolchain preflight created and launched — 2026-12-24
+
+A new bounded GitHub Actions workflow was added:
+`.github/workflows/ue419-combined-android-toolchain.yml`
+
+It checks out the Path A branch with Git LFS and combines the previously separate tool validations in one Ubuntu 22.04 runner:
+- JDK 8 (Temurin) for legacy Gradle.
+- JDK 17 temporarily for the current Android SDK command-line tools.
+- Official Google NDK r12b download with the previously verified SHA-1.
+- Android SDK API 26, Build Tools 26.0.2, and platform-tools using the previously verified command-line tools archive checksum.
+- Gradle 3.5 executed under JDK 8.
+- Environment variable wiring (`JAVA_HOME`, `ANDROID_HOME`, `NDKROOT`) and project API configuration checks.
+- 35-minute job timeout; no full Unreal Engine build or APK packaging is attempted.
+
+The first combined run is:
+https://github.com/h94687820/DarkLab-port/actions/runs/51533865977
+
+At report update time the job had started and was still checking out the project and restoring LFS. No combined toolchain result is claimed yet. A later report addendum must record its final outcome and any fixes.
+
+A small workflow naming correction was committed after the first run was queued; the queued run uses the earlier otherwise-equivalent workflow revision. This is cosmetic only and does not change the toolchain test commands.
+
+No source code, master branch, or PR #1 was changed. No paid resources were used.
