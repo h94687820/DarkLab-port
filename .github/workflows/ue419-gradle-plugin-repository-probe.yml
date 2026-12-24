@@ -1,0 +1,84 @@
+name: UE 4.19 Android Gradle 2.2.2 repository probe
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-gradle-plugin-repository-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Probe exact Android Gradle Plugin 2.2.2 artifacts
+        shell: bash
+        run: |
+          set -uo pipefail
+          GROUP_PATH="com/android/tools/build/gradle/2.2.2"
+          mkdir -p "$RUNNER_TEMP/agp-probe"
+          LOG="$RUNNER_TEMP/agp-probe/results.txt"
+          : > "$LOG"
+
+          # These are candidate public repositories/mirrors, not assumed sources.
+          BASES=(
+            "https://dl.bintray.com/android/android-tools"
+            "https://maven.aliyun.com/repository/google"
+            "https://maven.aliyun.com/repository/public"
+            "https://maven.aliyun.com/repository/jcenter"
+            "https://repo.huaweicloud.com/repository/maven"
+            "https://repo.spring.io/plugins-release"
+            "https://plugins.gradle.org/m2"
+            "https://maven-central.storage-download.googleapis.com/maven2"
+          )
+
+          for BASE in "${BASES[@]}"; do
+            echo "=== REPOSITORY: $BASE ===" | tee -a "$LOG"
+            for EXT in pom jar; do
+              URL="$BASE/$GROUP_PATH/gradle-2.2.2.$EXT"
+              OUT="$RUNNER_TEMP/agp-probe/$(echo "$BASE" | sed 's|https://||; s|/|_|g')-.$EXT"
+              CODE="$(curl -L -sS --connect-timeout 15 --max-time 45 -o "$OUT" -w '%{http_code}' "$URL" || true)"
+              SIZE=0
+              [ -f "$OUT" ] && SIZE="$(wc -c < "$OUT")"
+              TYPE="unknown"
+              [ -f "$OUT" ] && TYPE="$(file -b "$OUT" 2>/dev/null || true)"
+              echo "ARTIFACT=$EXT HTTP=$CODE BYTES=$SIZE TYPE=$TYPE URL=$URL" | tee -a "$LOG"
+              if [ "$EXT" = "pom" ] && [ "$CODE" = "200" ]; then
+                if python3 - "$OUT" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          try:
+              ET.parse(sys.argv[1])
+          except Exception as e:
+              print("POM_XML_INVALID:", e)
+              raise SystemExit(1)
+          print("POM_XML_VALID")
+          PY
+                then
+                  echo "POM_VALID_BASE=$BASE" | tee -a "$LOG"
+                fi
+              fi
+            done
+          done
+
+          echo "=== SUMMARY ===" | tee -a "$LOG"
+          cat "$LOG"
+          cp "$LOG" "$GITHUB_WORKSPACE/agp-2.2.2-repository-probe.txt"
+          if ! grep -q 'ARTIFACT=pom HTTP=200' "$LOG"; then
+            echo "RESULT=NO_CANDIDATE_REPOSITORY_RETURNED_POM"
+          else
+            echo "RESULT=AT_LEAST_ONE_POM_ENDPOINT_RESPONDED_200"
+          fi
+
+      - name: Preserve repository probe results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-agp-2.2.2-repository-probe
+          path: agp-2.2.2-repository-probe.txt
+          if-no-files-found: warn
+          retention-days: 14
