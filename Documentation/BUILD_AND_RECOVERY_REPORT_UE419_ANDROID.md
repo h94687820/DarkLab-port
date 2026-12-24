@@ -1723,3 +1723,18 @@ Corrected run: https://github.com/h94687820/DarkLab-port/actions/runs/5154395336
 Important: 29,915 is the selected file-path count, not the pack count or total download size. The dry-run output does not itself report exact selected compressed pack bytes. Before bulk acquisition, the next step is to calculate the exact set of manifest packs and sum their `CompressedSize` values for the selected paths, then compare the total and extraction footprint against runner capacity. The previously measured 5.461 GiB figure was for an earlier source-manifest selection and must not be reused as the official-release-manifest total.
 
 No bulk dependency acquisition, engine build, project build/cook, APK, installation, or phone test has occurred. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+
+## 69. Exact official manifest record-mapping inspection queued — 2026-12-24
+
+The successful dry-run in section 68 produced the selected file paths but did not report selected Pack hashes or compressed-byte totals. To avoid estimating from the earlier source-tree manifest or summing every pack in the release manifest, the next check inspects the official release XML's File, Blob, and Pack record relationships alongside the exact dry-run output.
+
+- Workflow: `.github/workflows/ue419-release-manifest-inspection.yml`
+- Commit: `87aa6d435a0e5d718715c5b755a216d93b9ad479`
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51544334236
+- Purpose: print representative XML record attributes/child relationships after repeating the official Linux + Android dry-run. This is a diagnostic step only; it does not download dependency packs.
+
+Once the mapping is confirmed, the follow-up will compute the distinct selected pack set and sum each pack's `CompressedSize`, with separate Linux/Android breakdowns if the manifest metadata supports that distinction. Compare both compressed download bytes and expected expanded payload bytes to actual runner capacity before authorizing any bulk acquisition.
+
+No bulk dependency pack downloaded; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
