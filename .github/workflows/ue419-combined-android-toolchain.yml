@@ -1,0 +1,138 @@
+name: UE 4.19 Combined Android Toolchain Preflight
+
+on:
+  push:
+    branches: [ci/free-runner-preflight]
+    paths:
+      - '.github/workflows/ue419-combined-android-toolchain.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  combined-toolchain:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout project and restore Git LFS
+        uses: actions/checkout@v4
+        with:
+          ref: fix/path-a-android-safety
+          lfs: true
+
+      - name: Verify project assets and runner capacity
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Runner ==="
+          uname -a
+          df -h /
+          free -h
+          du -sh .
+          echo "=== Git LFS integrity ==="
+          git lfs ls-files | wc -l
+          if git lfs ls-files -n | while IFS= read -r f; do [ -f "$f" ] || echo "$f"; done | grep -q .; then
+            echo "Missing LFS files detected"
+            exit 1
+          fi
+          echo "PROJECT_LFS_FILES_PRESENT=PASS"
+
+      - name: Install and verify JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          architecture: x64
+
+      - name: Install verified Android NDK r12b
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/android"
+          cd "$RUNNER_TEMP/android"
+          curl --fail --location --retry 3 --output ndk-r12b.zip https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip
+          echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  ndk-r12b.zip" | sha1sum --check -
+          unzip -q ndk-r12b.zip
+          echo "NDKROOT=$RUNNER_TEMP/android/android-ndk-r12b" >> "$GITHUB_ENV"
+          test -x android-ndk-r12b/toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-g++
+          test -x android-ndk-r12b/toolchains/aarch64-linux-android-4.9/prebuilt/linux-x86_64/bin/aarch64-linux-android-g++
+          test -d android-ndk-r12b/platforms/android-21/arch-arm
+          test -d android-ndk-r12b/platforms/android-21/arch-arm64
+          test -d android-ndk-r12b/sources/cxx-stl/gnu-libstdc++/4.9
+          echo "NDK_R12B_LAYOUT=PASS"
+
+      - name: Install Android SDK API 26 and Build Tools 26.0.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/android-sdk/cmdline-tools"
+          cd "$RUNNER_TEMP/android-sdk"
+          curl --fail --location --retry 3 --output commandlinetools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  commandlinetools.zip" | sha256sum --check -
+          mkdir -p cmdline-tools/latest
+          unzip -q commandlinetools.zip -d cmdline-tools
+          if [ -d cmdline-tools/cmdline-tools ]; then
+            mv cmdline-tools/cmdline-tools/* cmdline-tools/latest/
+            rmdir cmdline-tools/cmdline-tools
+          fi
+          echo "ANDROID_HOME=$RUNNER_TEMP/android-sdk" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/android-sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/android-sdk/platform-tools" >> "$GITHUB_PATH"
+          yes | "$RUNNER_TEMP/android-sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$RUNNER_TEMP/android-sdk" --licenses >/dev/null || true
+          "$RUNNER_TEMP/android-sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$RUNNER_TEMP/android-sdk" "platforms;android-26" "build-tools;26.0.2" "platform-tools"
+          test -f platforms/android-26/android.jar
+          test -x build-tools/26.0.2/aapt
+          test -x build-tools/26.0.2/zipalign
+          test -x platform-tools/adb
+          echo "ANDROID_SDK_API26=PASS"
+          echo "ANDROID_BUILD_TOOLS_26_0_2=PASS"
+
+      - name: Install and execute Gradle 3.5 on JDK 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --output gradle-3.5-bin.zip https://services.gradle.org/distributions/gradle-3.5-bin.zip
+          unzip -q gradle-3.5-bin.zip
+          export JAVA_HOME
+          export PATH="$JAVA_HOME/bin:$RUNNER_TEMP/gradle-3.5/bin:$PATH"
+          java -version
+          javac -version
+          gradle --version
+          gradle --version | grep -F 'Gradle 3.5'
+          java -version 2>&1 | grep -E '1\.8\.'
+          echo "GRADLE_3_5_ON_JDK8=PASS"
+
+      - name: Verify combined environment and project Android configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$JAVA_HOME"
+          test -n "$ANDROID_HOME"
+          test -n "$NDKROOT"
+          test -x "$JAVA_HOME/bin/java"
+          test -f "$ANDROID_HOME/platforms/android-26/android.jar"
+          test -f "$NDKROOT/AndroidVersion.txt"
+          grep -F 'SDKAPILevel=android-26' Config/DefaultEngine.ini
+          grep -F 'NDKAPILevel=android-21' Config/DefaultEngine.ini
+          echo "JAVA_HOME=$JAVA_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "NDKROOT=$NDKROOT"
+          echo "COMBINED_UE419_ANDROID_TOOLCHAIN_PREFLIGHT=PASS"
+          df -h /
+
+      - name: Upload diagnostic summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "UE 4.19 combined Android toolchain preflight"
+            echo "Branch: fix/path-a-android-safety"
+            echo "JDK: Temurin 8"
+            echo "NDK: r12b"
+            echo "Android SDK: API 26, Build Tools 26.0.2"
+            echo "Gradle: 3.5"
+            echo "This is a toolchain compatibility preflight, not an Unreal Engine build or APK."
+          } > "$RUNNER_TEMP/preflight-summary.txt"
+          cat "$RUNNER_TEMP/preflight-summary.txt"
