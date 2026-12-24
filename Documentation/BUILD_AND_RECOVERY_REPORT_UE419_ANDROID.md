@@ -601,3 +601,47 @@ Workflow `.github/workflows/ue419-android-sdk-api26-check.yml` updated in commit
 The push triggers a new run; its result must be checked before declaring SDK API 26 ready.
 
 Reusable lesson: retain package-manager stdout/stderr and distinguish tool execution failure from package-name parsing failure. Test modern SDK manager runtime requirements separately from the legacy JDK required by UE 4.19.
+
+
+## 22. Android SDK API 26, Build Tools 26.0.2, and Platform Tools verified — 2026-12-24
+
+Workflow:
+`.github/workflows/ue419-android-sdk-api26-check.yml`
+
+Successful run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51532994916
+
+Job ID: `159263531747`
+Commit under test: `dcf12413b72247e1e57817bf0074f718c285c352`
+Runner: Ubuntu 22.04.5 LTS
+Java used for current Android command-line tools: Temurin 17.0.21+2
+Free disk before installation: 86 GB.
+
+### Confirmed package discovery
+The Google SDK manager successfully listed:
+- `platforms;android-26` — revision 2
+- `build-tools;26.0.2`
+- `platform-tools` — revision 37.0.3
+
+### Actual installation and file validation
+The runner successfully installed all three packages. The final verification checked:
+- `platforms/android-26/android.jar` exists.
+- `build-tools/26.0.2/aapt` is executable.
+- `build-tools/26.0.2/zipalign` is executable.
+- `platform-tools/adb` is executable.
+
+Final markers:
+- `ANDROID_API_26=PASS`
+- `BUILD_TOOLS_26_0_2=PASS`
+- `PLATFORM_TOOLS=PASS`
+- `RESULT=ANDROID_SDK_API26_PREFLIGHT_PASS`
+
+Installed SDK footprint: approximately 457 MB.
+
+### Clarification of the previous failure
+The diagnostic retry confirms that the earlier visible `yes: standard output: Broken pipe` message was not itself a fatal license-acceptance failure: on the successful run, the license command exited 0 despite that message. The first attempt's actual failing command was not captured sufficiently to identify its exact cause. The corrected run using Java 17 successfully listed and installed the required packages, so API 26 and Build Tools 26.0.2 are now verified available.
+
+### Scope and limitations
+This validates SDK package availability, installation, and required file paths on an ephemeral runner. It does not yet prove that UE 4.19's Android packaging scripts can use this SDK, nor that a complete engine or game build succeeds. The SDK installation is not persistent after the GitHub Actions job ends.
+
+Next: inspect UE 4.19's Android build scripts and establish the appropriate JDK 8 distribution/checksum, then perform a bounded compatibility preflight before attempting a full engine build.
