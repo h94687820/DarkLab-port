@@ -305,8 +305,18 @@ jobs:
                 echo "RESULT=DARKLAB_GRADLE_PACKAGING_RETRY_FAILED"
                 exit "$GRADLE_STATUS"
               fi
-              APK="$(find "$GRADLE_ROOT/app/build/outputs" -type f -name '*.apk' -print -quit)"
-              test -n "$APK"
+              echo "=== Search APK across the entire workspace (UE4 may emit outside Gradle outputs) ==="
+              find "$GITHUB_WORKSPACE" -type f -iname '*.apk' -printf '%p %s bytes\\n' | sort | tee "$RUNNER_TEMP/apk-discovery.txt"
+              APK="$(find "$GITHUB_WORKSPACE" -type f -iname '*.apk' -print -quit)"
+              if [ -z "$APK" ]; then
+                echo "No APK found after successful Gradle assembleDebug."
+                echo "Gradle output tree:"
+                find "$GRADLE_ROOT/app/build" -maxdepth 8 -type f -printf '%p %s bytes\\n' | sort | tail -250 || true
+                echo "Android binary tree:"
+                find "$GITHUB_WORKSPACE/Binaries/Android" -maxdepth 5 -type f -printf '%p %s bytes\\n' | sort || true
+                exit 1
+              fi
+              echo "DISCOVERED_APK=$APK"
               mkdir -p "$GITHUB_WORKSPACE/artifacts"
               cp "$APK" "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk"
               "$RUNNER_TEMP/android-sdk/build-tools/26.0.2/aapt" dump badging "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" | tee "$RUNNER_TEMP/apk-badging.txt"
