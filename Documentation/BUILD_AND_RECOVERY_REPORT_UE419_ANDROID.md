@@ -1452,3 +1452,35 @@ Next:
 4. Verify the pack hash before any bulk acquisition.
 
 No dependency pack has been acquired yet. No engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
+
+
+## 55. Official UE 4.19 release manifest downloaded and parsed successfully — 2026-12-24
+
+The official release asset was successfully downloaded from Epic's private GitHub release using the authenticated GitHub REST asset endpoint (not the browser download URL).
+
+Run: https://github.com/h94687820/DarkLab-port/actions/runs/51542540837
+Job: `159294706014` — success.
+
+Verified asset:
+- Release asset ID: `107589075`.
+- Name: `Commit.gitdeps.xml`.
+- Downloaded bytes: `9,694,974` (matches release metadata).
+- SHA-256: `29365eb3875d2d07f72283d14a77e1211c9a5823837022b1d03493daf85d9a4d`.
+- XML root: `DependencyManifest`.
+- BaseUrl: `http://cdn.unrealengine.com/dependencies`.
+- File entries: `36,763`.
+- Blob entries: `25,529`.
+- Pack entries: `3,375`.
+
+Important:
+- This proves the official release asset can be retrieved and parsed.
+- Its BaseUrl still points to the same CDN host that returned 403.
+- The file/blob/pack counts differ from the source manifest inventory previously recorded (source inventory: 36,764 File entries). Therefore it must be compared against the exact source-tree manifest before use. It may contain corrected hashes/pack records or other structural changes, but that is not yet established.
+- Do not yet replace the runner manifest or start dependency acquisition based only on the successful asset download.
+
+Next controlled step:
+- Fetch the exact Epic `4.19.0-release` source manifest in a disposable runner checkout.
+- Compare source-tree and release-asset manifests by SHA-256, XML attributes, element counts, and record-level differences.
+- If the release asset differs in the intended dependency pack metadata, select one pack and test its exact official URL and expected hash. If it retains the inaccessible CDN endpoint and no authorized route exists, stop rather than assume the XML alone fixes the 403.
+
+No dependency payload pack acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
