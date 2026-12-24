@@ -1820,3 +1820,23 @@ The prior zero-byte result is superseded and remains invalid; this run is the fi
 Next step: perform a controlled real acquisition using the official manifest and verify each pack by the decompressed-stream SHA-1 expected by UE4.19. Although the exact CDN had returned 403 in earlier tests, one representative official pack was previously downloaded successfully and its decompressed hash verified; full acquisition is not yet proven.
 
 No full dependency payload was downloaded in this run; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 75. Controlled ten-pack official acquisition test launched — 2026-12-24
+
+Following the successful exact size accounting, a new workflow was added to validate real CDN acquisition before any bulk download.
+
+Workflow: `.github/workflows/ue419-pack-acquisition-test.yml`  
+Commit: `156b04ca54ada48f7d951cc5cbd86fbb872fa619`  
+Run: https://github.com/h94687820/DarkLab-port/actions/runs/51547070697  
+Status at report update: queued.
+
+The test repeats the official Epic source checkout, official release manifest retrieval, NDK r12b setup, and Linux + Android dry-run selection. It then selects ten unique packs from the actual selected set and downloads them from the manifest's official BaseUrl. For every pack it checks:
+- Downloaded compressed byte count equals manifest `CompressedSize`.
+- Gzip decompression succeeds.
+- Expanded byte count equals manifest `Size`.
+- SHA-1 of the decompressed payload equals the manifest Pack hash.
+
+The test removes each temporary pack after verification, so it is a validation probe rather than a partial bulk cache. Any HTTP failure, size mismatch, decompression failure, or hash mismatch stops the workflow. No full dependency acquisition is authorized by this test.
+
+No pack download result is claimed yet; the run is queued. No engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
