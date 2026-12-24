@@ -226,13 +226,61 @@ jobs:
           set -e
           echo "DARKLAB_ANDROID_BUILD_EXIT_CODE=$BUILD_STATUS"
           if [ "$BUILD_STATUS" -ne 0 ]; then
-            echo "RESULT=DARKLAB_ANDROID_CPP_BUILD_FAILED"
-            exit "$BUILD_STATUS"
+            if grep -Fq "Could not find com.android.tools.build:gradle:2.2.2" "$RUNNER_TEMP/darklab-android-build.log"; then
+              echo "RESULT=UE419_GRADLE_JCENTER_FAILURE_DETECTED"
+              GRADLE_ROOT="$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle"
+              test -x "$GRADLE_ROOT/gradlew"
+              echo "=== Inspect generated legacy Gradle repositories ==="
+              find "$GRADLE_ROOT" -maxdepth 4 -type f -name '*.gradle' -print
+              python3 - "$GRADLE_ROOT" <<'PY'
+          import pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          files = list(root.rglob("*.gradle"))
+          changed = []
+          for p in files:
+              s = p.read_text(errors="replace")
+              if "jcenter()" in s:
+                  s2 = s.replace("jcenter()", 'jcenter()\\n        maven { url "https://dl.google.com/dl/android/maven2/" }')
+                  p.write_text(s2)
+                  changed.append(str(p))
+          if not changed:
+              raise SystemExit("No jcenter() repository declaration found in generated Gradle project")
+          print("PATCHED_GRADLE_FILES=" + ",".join(changed))
+          PY
+              echo "=== Verify Android Gradle Plugin 2.2.2 is reachable from Google Maven ==="
+              curl -fLsS --retry 3 --connect-timeout 20 --max-time 60 "https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/2.2.2/gradle-2.2.2.pom" -o "$RUNNER_TEMP/agp-2.2.2.pom"
+              grep -q '<project' "$RUNNER_TEMP/agp-2.2.2.pom"
+              echo "RESULT=UE419_AGP_2_2_2_GOOGLE_MAVEN_VERIFIED"
+              echo "=== Retry only Gradle APK assembly; do not rerun C++ compilation ==="
+              cd "$GRADLE_ROOT"
+              set +e
+              ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-packaging-retry.log"
+              GRADLE_STATUS=${PIPESTATUS[0]}
+              set -e
+              echo "DARKLAB_GRADLE_RETRY_EXIT_CODE=$GRADLE_STATUS"
+              if [ "$GRADLE_STATUS" -ne 0 ]; then
+                echo "RESULT=DARKLAB_GRADLE_PACKAGING_RETRY_FAILED"
+                exit "$GRADLE_STATUS"
+              fi
+              APK="$(find "$GRADLE_ROOT/app/build/outputs" -type f -name '*.apk' -print -quit)"
+              test -n "$APK"
+              mkdir -p "$GITHUB_WORKSPACE/artifacts"
+              cp "$APK" "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk"
+              "$RUNNER_TEMP/android-sdk/build-tools/26.0.2/aapt" dump badging "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" | tee "$RUNNER_TEMP/apk-badging.txt"
+              grep -Fq "package: name='com.darklab.port'" "$RUNNER_TEMP/apk-badging.txt"
+              "$RUNNER_TEMP/android-sdk/build-tools/26.0.2/zipalign" -c 4 "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk"
+              unzip -l "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" | grep -E 'lib/(armeabi-v7a|arm64-v8a)/libUE4.so'
+              echo "RESULT=DARKLAB_ANDROID_APK_ASSEMBLED_AND_VALIDATED"
+            else
+              echo "RESULT=DARKLAB_ANDROID_BUILD_FAILED_OUTSIDE_KNOWN_GRADLE_CASE"
+              exit "$BUILD_STATUS"
+            fi
+          else
+            echo "RESULT=DARKLAB_ANDROID_DEVELOPMENT_CPP_BUILD_PASS"
           fi
           echo "=== Android target outputs ==="
-          find "$GITHUB_WORKSPACE/Binaries/Android" -maxdepth 3 -type f -printf '%p %s bytes\n' | tee "$RUNNER_TEMP/android-output.txt"
+          find "$GITHUB_WORKSPACE/Binaries/Android" -maxdepth 3 -type f -printf '%p %s bytes\\n' | tee "$RUNNER_TEMP/android-output.txt"
           test -s "$RUNNER_TEMP/android-output.txt"
-          echo "RESULT=DARKLAB_ANDROID_DEVELOPMENT_CPP_BUILD_PASS"
           df -h "$RUNNER_TEMP"
 
       - name: Preserve Android build diagnostics
