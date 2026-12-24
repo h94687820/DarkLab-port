@@ -2286,3 +2286,26 @@ Correction committed after this failure: insert an explicit Temurin JDK 17 setup
 The next run must verify SDK Manager starts under Java 17, accepts licenses, installs API 26 / Build Tools 26.0.2, and then switches to JDK 8 before Gradle and Android target compilation. No Android target compile or APK is claimed from run 51566045875.
 
 Diagnostics artifact: [17760646157](https://github.com/h94687820/DarkLab-port/actions/runs/51566045875/artifacts/17760646157).
+
+
+## 101. Android target compiled for both ABIs; deployment stopped on missing legacy SDK extras directory — 2026-12-24
+
+Android workflow run [51566971449](https://github.com/h94687820/DarkLab-port/actions/runs/51566971449), job 159375914452, completed with failure during the final deployment/pre-APK preparation stage.
+
+Verified successful work before the failure:
+- Project checkout and all Git LFS assets passed validation.
+- UE 4.19 source, NDK r12b, selected Linux + Android dependencies, Clang/LLD 5.0.0, Android SDK API 26 / Build Tools 26.0.2, JDK 8, and Gradle 3.5 were restored and verified.
+- Android target build reached task [782/782]; both clang++ DarkLab-armv7-es2.so and clang++ DarkLab-arm64-es2.so completed.
+- UBT proceeded into Deploying DarkLab Android Development and printed PREPARING TO MAKE APK, confirming that the C++ target compile/link stage advanced through both configured ABIs.
+
+Exact fatal error:
+System.IO.DirectoryNotFoundException: Could not find a part of the path '/home/runner/work/_temp/android-sdk/extras'.
+The stack trace identifies UnrealBuildTool.AndroidAARHandler.AddRepositories, called while UE 4.19 prepares Android AAR imports during UEDeployAndroid.MakeApk. The modern SDK Manager installation supplied the required platform/build-tools/platform-tools but did not create the legacy top-level extras directory. UBT enumerates that directory without first checking whether it exists.
+
+This is a legacy SDK layout compatibility issue during deployment preparation, not a DarkLab C++ compile failure. The run did not produce or verify an APK. Linker diagnostics for the prebuilt Google Play libgpg.a(.eh_frame) were non-fatal in this run because both ABI shared-library link tasks completed and UBT continued to deployment; keep them under observation, but do not misidentify them as the terminating error.
+
+Workflow-only correction committed after this failure: after installing and verifying API 26 / Build Tools 26.0.2 / platform-tools, explicitly create and verify $SDK_ROOT/extras, and emit RESULT=UE419_LEGACY_ANDROID_SDK_LAYOUT_READY. This provides the legacy directory expected by UE 4.19 while leaving the SDK packages and project sources unchanged. The next run must verify this marker and proceed beyond AndroidAARHandler.AddRepositories; any subsequent error must be diagnosed from its own log rather than assumed.
+
+Diagnostics artifact: [17762470979](https://github.com/h94687820/DarkLab-port/actions/runs/51566971449/artifacts/17762470979).
+
+No APK or device test is claimed. master remains unchanged, PR #1 remains unmerged, Path B has not started, and no paid service was used.
