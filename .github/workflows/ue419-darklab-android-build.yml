@@ -326,6 +326,47 @@ jobs:
           test -s "$RUNNER_TEMP/android-output.txt"
           df -h "$RUNNER_TEMP"
 
+      - name: Snapshot complete DarkLab Android compile outputs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/compile-checkpoint
+          {
+            echo "source_run_id=$GITHUB_RUN_ID"
+            echo "source_commit=$GITHUB_SHA"
+            echo "created_utc=$(date -u +%FT%TZ)"
+            echo "project_android_binary_files=$(find Binaries/Android -type f 2>/dev/null | wc -l)"
+            echo "project_android_intermediate_files=$(find Intermediate/Android -type f 2>/dev/null | wc -l)"
+            echo "project_build_android_files=$(find Intermediate/Build/Android -type f 2>/dev/null | wc -l)"
+            echo "saved_log_files=$(find Saved/Logs -type f 2>/dev/null | wc -l)"
+          } | tee artifacts/compile-checkpoint/metadata.txt
+          {
+            for d in Binaries/Android Intermediate/Android Intermediate/Build/Android Saved/Logs; do
+              if [ -d "$d" ]; then
+                echo "=== $d ==="
+                find "$d" -type f -printf '%p %s bytes\\n' | sort
+              fi
+            done
+          } > artifacts/compile-checkpoint/file-inventory.txt
+          cat artifacts/compile-checkpoint/metadata.txt
+          echo "RESULT=DARKLAB_ANDROID_COMPILE_CHECKPOINT_SNAPSHOT_READY"
+
+      - name: Upload complete DarkLab Android compile checkpoint
+        if: always() && (hashFiles('Binaries/Android/**') != '' || hashFiles('Intermediate/Android/**') != '' || hashFiles('Intermediate/Build/Android/**') != '')
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-android-compile-checkpoint
+          path: |
+            Binaries/Android/
+            Intermediate/Android/
+            Intermediate/Build/Android/
+            Saved/Logs/
+            artifacts/compile-checkpoint/
+          if-no-files-found: warn
+          retention-days: 14
+          compression-level: 0
+
       - name: Cook and stage complete DarkLab Android game content
         if: always()
         shell: bash
