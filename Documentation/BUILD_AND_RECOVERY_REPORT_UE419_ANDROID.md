@@ -1937,3 +1937,18 @@ Epic's official UE 4.27 Linux cross-compilation documentation lists UE 4.19/4.20
 To resolve the native-host question, `.github/workflows/ue419-linux-host-inspection.yml` was extended in commit `8a161fe64b5c188277cb470f0b222f6272304d02` to print UE4.19's Linux Setup.sh/toolchain scripts, extract official toolchain URLs from source, probe those endpoints, and inspect Ubuntu 22.04 package availability. Run: [51549602163](https://github.com/h94687820/DarkLab-port/actions/runs/51549602163), job `159318108875`.
 
 At report update time this inspection was still running. No native Linux toolchain archive has yet been downloaded or installed, and no engine build has started. Next action is to review its output and identify the exact supported native compiler acquisition method before constructing the combined build job.
+
+
+## 82. Native Linux compiler requirement clarified; official LLVM 5.0 probe started — 2026-12-24
+
+The completed Linux host inspection (run [51549602163](https://github.com/h94687820/DarkLab-port/actions/runs/51549602163), job `159318108875`) resolved an important distinction:
+- On a native Linux build host, UE4.19 `LinuxToolChain.cs` calls `LinuxCommon.WhichClang()` and uses the host's `clang`/`clang++`; it does not require the Windows cross-compilation `LINUX_MULTIARCH_ROOT` SDK.
+- `UEBuildLinux.cs` returns the manual SDK status as valid on a Linux build host.
+- The same `LinuxToolChain.cs` explicitly rejects Clang versions newer than 5.0 and versions older than 3.5 (and rejects 3.4); its accepted range is Clang 3.5 through 5.0.
+- UE4.19 `Setup.sh` selects both `clang-5.0` and `lld-5.0` for newer Ubuntu releases. On this Ubuntu 22.04 runner, apt has no candidate for either version-specific package; default `clang`/`lld` are 14.0 and would be rejected by UBT. This is a real blocker for using the preinstalled compiler.
+
+A new probe workflow was added to test the official LLVM 5.0.0 prebuilt Linux compiler archive from `releases.llvm.org`, verify its detached GPG signature, check Clang/LLD versions, and compile/link a minimal C++ program on Ubuntu 22.04. Workflow file: `.github/workflows/ue419-clang50-host-probe.yml`. Corrected workflow commit: `76ffa591e33124a883a791296103c9cfe4858541`. Run: [51549779324](https://github.com/h94687820/DarkLab-port/actions/runs/51549779324), queued at report update time. An earlier attempt `51549767602` used an incorrect archive-directory search depth and is not accepted as evidence.
+
+The extended host-inspection URL extraction also had a parsing issue: ripgrep prefixed matches with file names, so its header probe mistakenly tried to interpret `Engine/...` as a URL. No CDN endpoint conclusion is drawn from that part of run 51549602163. The dedicated LLVM probe uses a fixed, official release URL and GPG signature verification instead.
+
+No engine build has started. Do not use Clang 14 for UE4.19. The next gate is successful GPG verification and native C++ compile/link with the official Clang 5.0.0 binaries; only then prepare the combined dependency+engine+project build workflow.
