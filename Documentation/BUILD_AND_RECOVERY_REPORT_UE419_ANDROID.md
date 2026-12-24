@@ -1022,3 +1022,25 @@ Next bounded task:
 - Do not use `--all`; do not run Setup.sh or UpdateDeps.sh; no full dependency download yet.
 
 No changes to master or PR #1. No paid services, engine build, APK, or device test.
+
+
+## 37. Safe GitDependencies dry-run launched — 2026-12-24
+
+Workflow:
+`.github/workflows/ue419-gitdeps-dry-run.yml`
+Commits:
+- `87278f19dba3294606820c1ce751a5c87cbf4c2e` — workflow added.
+- `84ecd2707e07e2f9dca0f31ad4d64890660c8b82` — trigger commit.
+
+Run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51535742646
+Initial status: queued.
+
+This job is designed to:
+1. Download the previously checksum-verified official NDK r12b archive and set `NDKROOT` before invoking GitDependencies, so Android dependencies are not excluded by Epic's default filter.
+2. Install Mono/xbuild and compile the GitDependencies utility from the exact UE 4.19 source.
+3. Run only the supported `--dry-run` option against the source checkout.
+4. Capture the missing/outdated file list and any available byte/count summary.
+5. Download no Epic dependency payloads.
+
+Safety: it does not run `Setup.sh`, `UpdateDeps.sh`, `--all`, or the real downloader. No engine build, APK, or paid resources. If the source project cannot be built or the dry-run cannot enumerate dependencies, inspect and correct the procedure before attempting any actual download.
