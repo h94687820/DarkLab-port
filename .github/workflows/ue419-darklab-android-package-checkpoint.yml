@@ -1,11 +1,17 @@
 name: UE 4.19 DarkLab Android package from checkpoint
 
 on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - ".github/workflows/ue419-darklab-android-package-checkpoint.yml"
   workflow_dispatch:
     inputs:
       checkpoint_run_id:
         description: "Run ID of a failed Android build that uploaded darklab-android-gradle-checkpoint"
-        required: true
+        required: false
+        default: "51599150384"
         type: string
 
 permissions:
@@ -23,7 +29,7 @@ jobs:
           name: darklab-android-gradle-checkpoint
           path: Intermediate/Android/APK/gradle
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.checkpoint_run_id }}
+          run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51599150384' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify checkpoint contents
