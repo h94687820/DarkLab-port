@@ -75,7 +75,7 @@ jobs:
           import re,sys,xml.etree.ElementTree as ET,collections
           paths=[]
           for line in open(sys.argv[1],errors='replace'):
-              m=re.match(r'Add (.+)
+              m=re.match(r'^Add (.*)$',line.strip())
               if m:
                   paths.append(m.group(1))
           paths=list(dict.fromkeys(paths))
