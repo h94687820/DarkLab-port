@@ -412,3 +412,28 @@ Important distinction: The existence of the separate AndroidWorks/Tegra archive 
 
 ### Next investigation
 Inspect the exact official AndroidWorks/Tegra archive destination linked from NVIDIA's CodeWorks archive page. If it is accessible, inventory its versions and metadata first; do not download or install a large package until the exact version, licensing/access requirements, and package size are clear.
+
+
+## 17. Follow-through on NVIDIA's separate AndroidWorks/Tegra archive link — 2026-12-24
+
+The exact link labelled **AndroidWorks/Tegra Android Developer Pack Archive** on NVIDIA's CodeWorks archive page was opened and followed.
+
+Observed redirect chain:
+1. Official CodeWorks archive page: https://developer.nvidia.com/codeworks-android-archive
+2. The "AndroidWorks/Tegra Android Developer Pack Archive" link redirects to:
+   https://developer.nvidia.com/industries/game-development
+3. That page's "Access Legacy Tools" link leads to:
+   https://developer.nvidia.com/legacy
+4. The legacy tools hub lists NVIDIA CodeWorks as a product and provides a "Learn More" link, but that link redirects back to the general game-development hub rather than exposing an AndroidWorks/Tegra package listing or direct archive.
+
+Conclusion:
+- The old archive link currently does not expose a distinct browsable AndroidWorks/Tegra download archive through the observed public page path; it redirects to NVIDIA's current game-development hub.
+- This does not prove that all legacy packages have been deleted from NVIDIA infrastructure, but it means this route currently provides no verifiable direct download for the UE 4.19-compatible package.
+- Do not use guessed URLs, third-party mirrors, or access-control workarounds.
+
+Sources checked:
+- https://developer.nvidia.com/codeworks-android-archive
+- https://developer.nvidia.com/industries/game-development
+- https://developer.nvidia.com/legacy
+
+No package was downloaded or installed. No engine build was started. The next research path should focus on official NVIDIA release-note/documentation references and other legitimate first-party package endpoints, while checking whether RDP access can be requested through NVIDIA's official process.
