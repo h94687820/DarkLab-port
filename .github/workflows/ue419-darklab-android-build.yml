@@ -326,6 +326,54 @@ jobs:
           test -s "$RUNNER_TEMP/android-output.txt"
           df -h "$RUNNER_TEMP"
 
+      - name: Cook and stage complete DarkLab Android game content
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ue419/Engine"
+          export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
+          export JAVA_HOME
+          echo "=== Run Unreal Automation Tool BuildCookRun: Android / Development ==="
+          set +e
+          Engine/Build/BatchFiles/RunUAT.sh BuildCookRun \
+            -project="$GITHUB_WORKSPACE/DarkLab.uproject" \
+            -noP4 -platform=Android -clientconfig=Development \
+            -build -cook -stage -pak -skippackage \
+            -utf8output -unattended -verbose \
+            2>&1 | tee "$RUNNER_TEMP/darklab-android-cook-stage.log"
+          UAT_STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "DARKLAB_ANDROID_COOK_STAGE_EXIT_CODE=$UAT_STATUS"
+          if [ "$UAT_STATUS" -ne 0 ]; then
+            echo "RESULT=DARKLAB_ANDROID_COOK_STAGE_FAILED"
+            exit "$UAT_STATUS"
+          fi
+          echo "=== Verify cooked Android payload ==="
+          find "$GITHUB_WORKSPACE/Saved/StagedBuilds" -type f \
+            \( -name '*.pak' -o -name '*.obb' -o -name '*.ucas' -o -name '*.utoc' \) \
+            -printf '%p %s bytes\\n' | sort | tee "$RUNNER_TEMP/cooked-payload-inventory.txt"
+          PAK_COUNT="$(find "$GITHUB_WORKSPACE/Saved/StagedBuilds" -type f -name '*.pak' | wc -l)"
+          OBB_COUNT="$(find "$GITHUB_WORKSPACE/Saved/StagedBuilds" -type f -name '*.obb' | wc -l)"
+          echo "COOKED_PAK_COUNT=$PAK_COUNT"
+          echo "COOKED_OBB_COUNT=$OBB_COUNT"
+          test "$PAK_COUNT" -gt 0 -o "$OBB_COUNT" -gt 0
+          TOTAL_BYTES="$(find "$GITHUB_WORKSPACE/Saved/StagedBuilds" -type f \( -name '*.pak' -o -name '*.obb' \) -printf '%s\\n' | awk '{s+=$1} END {print s+0}')"
+          echo "COOKED_PAYLOAD_BYTES=$TOTAL_BYTES"
+          test "$TOTAL_BYTES" -gt 1048576
+          echo "RESULT=DARKLAB_ANDROID_COOKED_CONTENT_READY"
+
+      - name: Upload cooked Android game content checkpoint
+        if: success() && hashFiles('Saved/StagedBuilds/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-android-cooked-content
+          path: Saved/StagedBuilds/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
       - name: Prepare persistent Gradle packaging checkpoint
         if: always() && hashFiles('Intermediate/Android/APK/gradle/gradlew') != ''
         shell: bash
