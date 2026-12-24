@@ -50,6 +50,18 @@ jobs:
           fi
           echo "RESULT=UE419_SYSCTL_HEADER_COMPATIBILITY_PATCH_APPLIED"
 
+          echo "=== Apply glibc dynamic SIGSTKSZ compatibility fix ==="
+          THREAD_HEADER="Engine/Source/Runtime/Core/Public/Linux/LinuxPlatformRunnableThread.h"
+          test -f "$THREAD_HEADER"
+          grep -n 'CrashHandlerStackSize = SIGSTKSZ + 192 \* 1024' "$THREAD_HEADER"
+          sed -i 's/CrashHandlerStackSize = SIGSTKSZ + 192 \* 1024/CrashHandlerStackSize = 8192 + 192 * 1024/' "$THREAD_HEADER"
+          grep -n 'CrashHandlerStackSize = 8192 + 192 \* 1024' "$THREAD_HEADER"
+          if grep -q 'CrashHandlerStackSize = SIGSTKSZ + 192 \* 1024' "$THREAD_HEADER"; then
+            echo "ERROR: dynamic SIGSTKSZ expression remains"
+            exit 1
+          fi
+          echo "RESULT=UE419_SIGSTKSZ_COMPATIBILITY_PATCH_APPLIED"
+
           echo "=== Install verified NDK r12b ==="
           curl -fLsS --retry 3 https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip -o "$RUNNER_TEMP/ndk.zip"
           echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  $RUNNER_TEMP/ndk.zip" | sha1sum -c -
