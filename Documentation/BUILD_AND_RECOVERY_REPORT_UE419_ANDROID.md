@@ -1598,3 +1598,17 @@ Workflow succeeded:
 This confirms metadata fields and gives a small candidate payload (~511 KiB compressed), but does not yet establish the exact URL suffix/order. Next step: inspect Epic's GitDependencies implementation at the exact UE 4.19 release commit to recover the URL construction verbatim. Only after that will a single ranged request be attempted. No pack request/download yet.
 
 No dependency payload pack acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
+
+
+## 61. Exact GitDependencies URL-builder inspection queued — 2026-12-24
+
+The official Pack schema was confirmed, but the precise URL composition must be read from Epic's implementation rather than inferred. A read-only workflow now fetches the exact UE 4.19.0-release source commit and searches the GitDependencies implementation for the code that combines BaseUrl, RemotePath, and Hash.
+
+- Workflow: `.github/workflows/ue419-release-manifest-inspection.yml`
+- Commit: `dcbca9626da98107804e9caf09f0a50407fd9b59`
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51543049080
+- Status at report update: queued.
+
+No CDN request or pack download has been made in this step. Once the URL builder is confirmed, test one small official pack with a bounded range request, then verify the full payload hash if reachable.
+
+No dependency payload pack acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
