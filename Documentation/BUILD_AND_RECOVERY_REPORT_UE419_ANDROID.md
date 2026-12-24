@@ -744,3 +744,35 @@ Corrective change:
 - Prints matching references and relevant source excerpts from AndroidToolChain.cs, UEDeployAndroid.cs, UEBuildAndroid.cs, Gradle.tps, and AndroidOpenSourceProject.tps when present.
 
 The push triggers a fresh inspection run. Its logs must be reviewed before drawing any compatibility conclusions. No full engine build or APK build was attempted. No game source, master, or PR #1 was modified.
+
+
+## 27. UE 4.19 Android source inspection completed with real source matches — 2026-12-24
+
+Corrected workflow run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51533537180
+
+Job ID: `159265307837`
+Runner: Ubuntu 22.04.5 LTS
+Epic source ref: `4.19.0-release`
+Source commit: `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`
+Sparse source checkout: approximately 35 MB.
+Free disk remaining after inspection: approximately 86 GB.
+
+The corrected search installed ripgrep explicitly and completed. Actual source findings:
+
+1. `AndroidToolChain.cs` reads the Android NDK path from the `NDKROOT` environment variable and throws a build error when it is absent.
+2. The source explicitly uses legacy NDK layout paths, including `platforms/<api>/arch-arm`, `arch-arm64`, GCC 4.9 architecture toolchains, and GNU STL paths. This is consistent with the separately verified NDK r12b layout; it is not compatible by default with the modern runner NDKs inspected earlier.
+3. `UEDeployAndroid.cs` reads the SDK from `ANDROID_HOME`, uses the SDK platforms directory, and validates the configured SDK API. The project's Android API 26 installation check therefore matches the source's environment-variable convention.
+4. The Android Java Gradle TPS metadata explicitly identifies Gradle v3.5 (dated 2017-06-01). This is the engine's declared Android Gradle tool version.
+5. The sparse source scan did not find a checked-in `gradle-wrapper.properties`, `gradle-wrapper.jar`, or `build.gradle` in the inspected engine checkout. Do not infer that the final generated project has no wrapper; Gradle project files may be generated during packaging.
+6. The inspected UBT Android code handles SDK API selection and Android architectures, and Android targets are monolithic and require cooked data. This reinforces that a full APK build entails more than simply compiling the Android toolchain.
+
+Important scope/remaining questions:
+- The source-search log did not establish a direct `JAVA_HOME` lookup in the scanned Android UBT/deployment paths. JDK 8 is historically required by the UE 4.19 Android stack and has been installed/tested separately, but the precise script invocation/environment selection still needs a targeted check.
+- Gradle 3.5 metadata is confirmed, but an actual Gradle 3.5 invocation against generated Android project files has not yet been tested.
+- No full UE engine build, project build, cook, APK package, install, or device test has occurred.
+
+Next:
+Perform a bounded setup/compatibility preflight using the verified JDK 8, Android SDK API 26/Build Tools 26.0.2, and NDK r12b. Confirm environment wiring, inspect the exact generated Gradle project path/launcher behavior where feasible, and verify the engine's required host dependencies before allocating time to a full build. Keep the workflow within a strict timeout/disk guard and do not download/build the complete engine until this passes.
+
+No game source, master, or PR #1 was modified. No paid service was used.
