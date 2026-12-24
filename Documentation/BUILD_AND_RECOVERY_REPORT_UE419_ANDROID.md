@@ -1295,3 +1295,29 @@ Next steps:
 3. If no documented alternative exists, stop repeated CDN retries and seek an authorized Epic/NVIDIA support or archival distribution route. Do not use unauthorized mirrors or attempt to bypass access controls.
 
 No payload packs, engine build, project build, cook, APK, install, or device test. No paid service used; `master` unchanged.
+
+
+## 47. CDN denial body identified; source-inspection substep had a separate auth-header bug — 2026-12-24
+
+Runs:
+- https://github.com/h94687820/DarkLab-port/actions/runs/51541481466
+- https://github.com/h94687820/DarkLab-port/actions/runs/51541494822
+- https://github.com/h94687820/DarkLab-port/actions/runs/51541504683
+
+Verified CDN response:
+- HTTP status: `403 Forbidden`.
+- Server: `AmazonS3`; `X-Cache: Error from cloudfront`; `Via` identifies CloudFront.
+- Response XML: `<Code>AccessDenied</Code><Message>Access Denied</Message>`.
+- The response is an origin/CDN access denial, not a TLS/protocol error and not an HTTP-to-HTTPS redirect issue.
+- Request IDs were recorded in the private Actions logs for support correlation; they are not authentication secrets.
+
+Important diagnostic limitation:
+- The first two diagnostic runs had no UE_SOURCE_TOKEN environment variable in the step; the authenticated source inspection therefore failed.
+- The third run received the secret but the generated shell command incorrectly escaped the printf format/arguments, so the Basic auth header was malformed and Epic Git clone failed with a noninteractive username prompt. The secret value was not printed.
+- Therefore these runs establish the CDN AccessDenied response but do not yet establish whether GitDependencies exposes a supported base URL override or whether an official alternate host exists.
+
+Correction planned:
+- Build the Basic auth value in a separate shell variable using `printf '%s' "x-access-token:$UE_SOURCE_TOKEN" | base64 -w0`, without printing it, then pass it to git via `http.extraheader`.
+- Re-run source inspection and examine the actual GitDependencies source for supported URL override mechanisms. Do not change source or retry payload acquisition until this is verified.
+
+No Epic dependency packs acquired; no engine build, project build, cook, APK, installation, or phone test. No paid service used; `master` unchanged.
