@@ -1,0 +1,99 @@
+name: UE 4.19 Linux Host Requirements Inspection
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-linux-host-inspection.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-linux-host-requirements:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - name: Inspect UE 4.19 Linux build scripts and host dependencies
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          if [ -z "${UE_SOURCE_TOKEN:-}" ]; then
+            echo "RESULT=SECRET_MISSING"
+            exit 2
+          fi
+
+          echo "=== Runner baseline ==="
+          cat /etc/os-release
+          uname -a
+          df -h /
+          free -h
+          for tool in clang clang++ gcc g++ cmake make python2 python3 mono dotnet perl; do
+            printf '%-12s' "$tool"
+            command -v "$tool" || true
+          done
+
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+          mkdir -p "$RUNNER_TEMP/ue419-host-inspect"
+          cd "$RUNNER_TEMP/ue419-host-inspect"
+
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          echo "SOURCE_COMMIT=$(git rev-parse HEAD)"
+
+          git sparse-checkout init --cone
+          git sparse-checkout set \
+            Engine/Build/BatchFiles \
+            Engine/Source/Programs/UnrealBuildTool \
+            Engine/Source/Programs/AutomationTool \
+            Engine/Source/Programs/UnrealHeaderTool \
+            Engine/Source/ThirdParty/Linux \
+            Engine/Source/ThirdParty/NotForLicensees
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+
+          echo "=== Linux build scripts and setup scripts ==="
+          find Engine/Build/BatchFiles -type f | sort | head -500
+          echo "=== Setup/build script excerpts ==="
+          for f in \
+            Engine/Build/BatchFiles/Linux/Setup.sh \
+            Engine/Build/BatchFiles/Linux/Build.sh \
+            Engine/Build/BatchFiles/Linux/GenerateProjectFiles.sh \
+            Engine/Build/BatchFiles/RunUAT.sh \
+            Engine/Build/BatchFiles/Build.sh \
+            Setup.sh \
+            GenerateProjectFiles.sh; do
+            if [ -f "$f" ]; then
+              echo "--- $f ---"
+              sed -n '1,280p' "$f"
+            fi
+          done
+
+          echo "=== Host dependency and compiler references ==="
+          sudo apt-get update
+          sudo apt-get install -y ripgrep
+          rg -n -i --no-messages --glob '*.{sh,cs,cpp,h,txt,xml,json,ini,py,md}' \
+            'clang(-[0-9.]+)?|gcc|g\+\+|cmake|make|mono|dotnet|python2|python3|libc6|glibc|libstdc\+\+|icu|SDL|vulkan|openssl|zlib|libcurl|libtinfo|libncurses|CodeWorks|AndroidWorks|SetupAndroid|NDKROOT|ANDROID_HOME|JAVA_HOME|Gradle' \
+            Engine/Build/BatchFiles Engine/Source/Programs Engine/Source/ThirdParty/Linux \
+            > "$RUNNER_TEMP/ue419-linux-host-refs.txt"
+          test -s "$RUNNER_TEMP/ue419-linux-host-refs.txt"
+          echo "HOST_REFERENCE_MATCH_COUNT=$(wc -l < "$RUNNER_TEMP/ue419-linux-host-refs.txt")"
+          sed -n '1,1400p' "$RUNNER_TEMP/ue419-linux-host-refs.txt"
+
+          echo "=== Bundled Linux toolchain/dependency directories ==="
+          find Engine/Source/ThirdParty/Linux -maxdepth 4 -type d 2>/dev/null | sort | head -500
+          echo "=== Engine version and target platform metadata ==="
+          find Engine -maxdepth 5 -type f \( -iname '*Build.version' -o -iname '*ToolChain*.cs' -o -iname '*Linux*.xml' -o -iname '*Linux*.ini' \) -print | head -300
+
+          echo "=== Checkout footprint and cleanup ==="
+          du -sh .
+          df -h /
+          git config --local --unset http.https://github.com/.extraheader || true
+          echo "RESULT=UE419_LINUX_HOST_REQUIREMENTS_INSPECTION_COMPLETE"
