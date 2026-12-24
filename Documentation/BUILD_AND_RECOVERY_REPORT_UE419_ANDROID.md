@@ -1321,3 +1321,16 @@ Correction planned:
 - Re-run source inspection and examine the actual GitDependencies source for supported URL override mechanisms. Do not change source or retry payload acquisition until this is verified.
 
 No Epic dependency packs acquired; no engine build, project build, cook, APK, installation, or phone test. No paid service used; `master` unchanged.
+
+
+## 48. Corrected authenticated Epic source-inspection probe queued — 2026-12-24
+
+The CDN response body from section 47 confirms Amazon S3 `AccessDenied` delivered through CloudFront. The first source-inspection attempt then failed separately because its shell-generated Basic authentication header was incorrectly escaped. The diagnostic did not expose the PAT value.
+
+Corrective change:
+- Updated `.github/workflows/ue419-cdn-denial-details.yml` to create the Base64 Basic-auth value in a separate shell variable using `printf '%s' "x-access-token:$UE_SOURCE_TOKEN" | base64 -w0`, then pass it to Git through `http.extraheader`.
+- The token remains a GitHub Actions secret and is not echoed or written to the report.
+- Corrected workflow commit: `f763a2ab2c4f5d0fd63a44dccdbb9b032ca61cc5`.
+- Diagnostic run queued: https://github.com/h94687820/DarkLab-port/actions/runs/51541639316.
+
+Awaiting result. This probe is only for reading the Epic source implementation and checking documented URL configuration; it does not retry dependency downloads or alter the engine source. No dependency payloads acquired, no build or APK test, no paid service; `master` unchanged.
