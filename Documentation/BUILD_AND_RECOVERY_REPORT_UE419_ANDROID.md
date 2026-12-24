@@ -1738,3 +1738,20 @@ The successful dry-run in section 68 produced the selected file paths but did no
 Once the mapping is confirmed, the follow-up will compute the distinct selected pack set and sum each pack's `CompressedSize`, with separate Linux/Android breakdowns if the manifest metadata supports that distinction. Compare both compressed download bytes and expected expanded payload bytes to actual runner capacity before authorizing any bulk acquisition.
 
 No bulk dependency pack downloaded; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 70. Exact pack accounting workflow repaired and rerun queued — 2026-12-24
+
+The XML schema is now confirmed from the official Epic release attachment:
+- `Files/File`: `Name` and content `Hash`.
+- `Blobs/Blob`: `Hash`, uncompressed `Size`, owning `PackHash`, and `PackOffset`.
+- `Packs/Pack`: `Hash`, expanded `Size`, compressed `CompressedSize`, and `RemotePath`.
+
+This supplies the mapping needed for exact accounting: selected dry-run paths → File hash → Blob → PackHash → Pack.CompressedSize. The first attempt to insert this calculation into the workflow malformed the YAML/heredoc and failed before a runner job started; no dependency download occurred. The workflow was then rebuilt cleanly as a complete file, with the calculation performed only after a successful dry-run.
+
+- Corrected workflow commit: `12f8ffe4323333d7e94b4f4d8a3f25bc744b43c1`
+- Rerun: https://github.com/h94687820/DarkLab-port/actions/runs/51544716795
+- Status at report update: queued.
+- Expected outputs: unique selected paths/blobs/packs, missing mapping counts, exact compressed bytes and expanded bytes. Any missing mapping causes the audit to fail rather than produce a misleading total.
+
+No bulk dependency packs downloaded; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
