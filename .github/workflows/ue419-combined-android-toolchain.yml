@@ -38,13 +38,6 @@ jobs:
           fi
           echo "PROJECT_LFS_FILES_PRESENT=PASS"
 
-      - name: Install and verify JDK 8
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '8'
-          architecture: x64
-
       - name: Install verified Android NDK r12b
         shell: bash
         run: |
@@ -62,31 +55,44 @@ jobs:
           test -d android-ndk-r12b/sources/cxx-stl/gnu-libstdc++/4.9
           echo "NDK_R12B_LAYOUT=PASS"
 
+      - name: Set up Java 17 for current Android SDK command-line tools
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Install Android SDK API 26 and Build Tools 26.0.2
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/android-sdk/cmdline-tools"
-          cd "$RUNNER_TEMP/android-sdk"
-          curl --fail --location --retry 3 --output commandlinetools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  commandlinetools.zip" | sha256sum --check -
-          mkdir -p cmdline-tools/latest
-          unzip -q commandlinetools.zip -d cmdline-tools
-          if [ -d cmdline-tools/cmdline-tools ]; then
-            mv cmdline-tools/cmdline-tools/* cmdline-tools/latest/
-            rmdir cmdline-tools/cmdline-tools
-          fi
-          echo "ANDROID_HOME=$RUNNER_TEMP/android-sdk" >> "$GITHUB_ENV"
-          echo "$RUNNER_TEMP/android-sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "$RUNNER_TEMP/android-sdk/platform-tools" >> "$GITHUB_PATH"
-          yes | "$RUNNER_TEMP/android-sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$RUNNER_TEMP/android-sdk" --licenses >/dev/null || true
-          "$RUNNER_TEMP/android-sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$RUNNER_TEMP/android-sdk" "platforms;android-26" "build-tools;26.0.2" "platform-tools"
-          test -f platforms/android-26/android.jar
-          test -x build-tools/26.0.2/aapt
-          test -x build-tools/26.0.2/zipalign
-          test -x platform-tools/adb
+          SDK_ROOT="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools" "$RUNNER_TEMP/android-cli"
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 --output "$RUNNER_TEMP/android-cli/commandlinetools.zip" https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $RUNNER_TEMP/android-cli/commandlinetools.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/android-cli/commandlinetools.zip" -d "$RUNNER_TEMP/android-cli/unpacked"
+          mv "$RUNNER_TEMP/android-cli/unpacked/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.android"
+          touch "$HOME/.android/repositories.cfg"
+          set +o pipefail
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1
+          set -o pipefail
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --install "platforms;android-26" "build-tools;26.0.2" "platform-tools"
+          test -f "$SDK_ROOT/platforms/android-26/android.jar"
+          test -x "$SDK_ROOT/build-tools/26.0.2/aapt"
+          test -x "$SDK_ROOT/build-tools/26.0.2/zipalign"
+          test -x "$SDK_ROOT/platform-tools/adb"
           echo "ANDROID_SDK_API26=PASS"
           echo "ANDROID_BUILD_TOOLS_26_0_2=PASS"
+
+      - name: Install and execute Gradle 3.5 on JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          architecture: x64
 
       - name: Install and execute Gradle 3.5 on JDK 8
         shell: bash
