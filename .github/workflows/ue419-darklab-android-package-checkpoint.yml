@@ -151,10 +151,14 @@ jobs:
           else
             echo "app/build/outputs does not exist"
           fi
-          APK="$(find "$GRADLE_ROOT" -type f -name '*.apk' -print -quit)"
+          echo "=== APK search across complete workspace ==="
+          find "$GITHUB_WORKSPACE" -type f \\( -iname '*.apk' -o -iname '*.aab' \\) -printf '%p %s bytes\\n' | sort || true
+          APK="$(find "$GITHUB_WORKSPACE" -type f -iname '*.apk' -print -quit)"
           if [ -z "$APK" ]; then
-            echo "No APK found under checkpoint Gradle root; listing build output directories:"
-            find "$GRADLE_ROOT/app/build" -maxdepth 5 -type d -print | sort || true
+            echo "No APK found in workspace. Inspecting Gradle package task output metadata:"
+            find "$GRADLE_ROOT/app/build" -maxdepth 7 -type f -printf '%p %s bytes\\n' | sort | tail -200 || true
+            echo "Gradle output-related properties:"
+            grep -RniE 'outputFile|outputDirectory|apkLocation|packageDebug' "$GRADLE_ROOT/app" --include='*.gradle' --include='*.xml' --include='*.properties' | head -200 || true
             exit 1
           fi
           echo "DISCOVERED_APK=$APK"
