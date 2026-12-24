@@ -1403,3 +1403,27 @@ Diagnostic evidence:
 - Relevant diagnostic: https://github.com/h94687820/DarkLab-port/actions/runs/51541797764
 
 No Epic ticket has been submitted by automation; this report records the official route and prepared request. No credentials or PAT values included. No dependency payloads acquired; no build/APK; no paid service; `master` unchanged.
+
+
+## 53. Official Epic UE 4.19.0-release dependency manifest asset discovered — 2026-12-24
+
+A direct authenticated GitHub REST API query from a free Ubuntu 22.04 Actions runner successfully retrieved the official Epic release metadata for tag `4.19.0-release`:
+- HTTP status: 200.
+- Release name: `Unreal Engine 4.19.0`.
+- Official release asset count: 1.
+- Asset: `Commit.gitdeps.xml`.
+- Asset size: 9,694,974 bytes.
+- Official download URL: https://github.com/EpicGames/UnrealEngine/releases/download/4.19.0-release/Commit.gitdeps.xml
+- Verification workflow: https://github.com/h94687820/DarkLab-port/actions/runs/51542229165
+- Job: `159293673116`, completed successfully.
+
+This is a promising official alternative to waiting for support: Epic attached a release-specific dependency manifest to the exact UE 4.19.0 release. The asset has been identified but **has not yet been downloaded, parsed, compared with the source-tree manifest, or used for GitDependencies acquisition**. Do not claim the CDN issue is resolved yet.
+
+Next validation:
+1. Download this exact official asset on the free runner using the existing `UE_SOURCE_TOKEN` secret.
+2. Record its SHA-256, XML BaseUrl, and File/Blob/Pack counts.
+3. Compare it with the manifest in the source checkout.
+4. If the release asset is a corrected manifest, replace only the temporary runner checkout's manifest (never the committed Epic source or DarkLab project) and run a controlled one-pack acquisition test.
+5. Verify the acquired pack against the manifest's expected hash before considering any larger download.
+
+No dependency payload pack acquired in this check; no engine build, project build, cook, APK, installation, or phone test. No paid service used; `master` unchanged and PR #1 remains unmerged.
