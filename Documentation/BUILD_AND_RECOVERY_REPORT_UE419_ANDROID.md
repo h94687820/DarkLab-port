@@ -1,0 +1,252 @@
+# DarkLab-port — UE 4.19 Android Build & Recovery Report
+
+**Report date:** 2026-12-24  
+**Repository:** https://github.com/h94687820/DarkLab-port  
+**Working branch for CI investigations:** `ci/free-runner-preflight`  
+**Engine target:** Unreal Engine 4.19.0 release  
+**Status:** Investigation and Path A source fixes recorded; full engine build and APK are NOT yet completed.
+
+---
+
+## 1. Purpose and current objective
+
+This report preserves the technical decisions, failures, verified fixes, and next steps for building the complete DarkLab game as an installable Android APK using free GitHub Actions runners where possible.
+
+The user has a phone, not a desktop development machine, and does not have a paid build server subscription. Therefore:
+- Prefer GitHub Actions free usage and genuinely free alternatives.
+- Do not enable paid services or incur charges without explicit approval.
+- Do not claim a successful APK until a complete build succeeds and the APK is installed and tested on a real Android device.
+- A GamePad can be used for the initial gameplay evaluation even if the Path A touch cursor fails.
+- Test Path A separately. Only if Path A is proven to fail on an actual APK may Path B be developed alongside it. Keep A in source, disabled/hidden by default if B is later adopted; do not delete A.
+- Do not merge PR #1 or change `master` without explicit approval.
+
+## 2. Verified repository and source state
+
+### DarkLab project
+- Repository: `h94687820/DarkLab-port`
+- Main branch: `master`
+- Path A fixes branch: `fix/path-a-android-safety`
+- PR #1: https://github.com/h94687820/DarkLab-port/pull/1
+- PR #1 remains **Open + Draft**, not merged.
+- The project descriptor specifies Unreal Engine association `4.19`.
+- Project Android settings verified in `Config/DefaultEngine.ini`:
+  - Package: `com.darklab.port`
+  - Minimum SDK: 21
+  - Target SDK: 26
+  - SDK API: `android-26`
+  - NDK API: `android-21`
+  - ARMv7 and ARM64 enabled
+  - ES3.1 enabled; ES2 and Vulkan disabled
+  - Landscape orientation
+- Engine version file from Epic's `4.19.0-release` tag reports Major 4, Minor 19, Patch 0.
+
+### Epic source access
+The user confirmed browser access to the private EpicGames UnrealEngine repository after linking the Epic account to GitHub and accepting the organization invitation. GitHub Actions access was then verified using a Classic GitHub token stored as the repository Actions secret `UE_SOURCE_TOKEN`.
+
+**Security:** Never paste the token into chat, logs, source files, workflow output, or this report. Keep it in GitHub Actions secrets. Do not print authorization headers. Do not ask the user to share the token.
+
+### Exact Epic engine source reference
+- Tag: `4.19.0-release`
+- Peeled commit: `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`
+- The authenticated `git ls-remote` probe succeeded and confirmed the 4.19 refs.
+
+## 3. Problems encountered and resolutions
+
+### 3.1 Epic UnrealEngine repository initially returned 404 / was inaccessible
+**Symptom:** The user initially could not open the Epic source repository or the 4.19 branch.
+
+**Resolution:** The user linked the Epic account with GitHub and accepted the Epic organization invitation. The user then confirmed that the repository and `4.19.0-release` tree were visible in the browser.
+
+**Important distinction:** Browser access did not automatically mean that the GitHub connector/API or a GitHub Actions runner had credentials. Those were tested separately.
+
+### 3.2 GitHub Actions could not clone Epic source anonymously
+**Symptom:** The first access probe returned `could not read Username for 'https://github.com'`.
+
+**Resolution:** A Classic PAT with repository access was stored in GitHub repository Actions secrets under the name `UE_SOURCE_TOKEN`. The authenticated probe then returned `GIT_EXIT_CODE=0` and `RESULT=UE_4_19_REFS_FOUND`.
+
+**Method retained:** Use the secret only as an environment variable in the workflow; construct a temporary Git HTTP extraheader; never echo the secret; unset variables and remove the local Git extraheader after use.
+
+### 3.3 Partial-clone checkout lost authentication
+**Symptom:** The first Epic LFS/source checkout attempt failed because Git needed credentials again when fetching promised blobs during checkout.
+
+**Resolution:** After cloning, the workflow writes the temporary authorization extraheader into the cloned repository's local Git config before checkout. It removes the header after the source inspection. The next preflight completed successfully.
+
+**Reusable method:** For authenticated partial clones, authentication must remain available to Git during the later checkout/fetch phase, not just during the initial clone.
+
+### 3.4 LFS counting initially reported zero incorrectly
+**Symptom:** An early LFS parser reported zero based on an unsuitable parsing approach.
+
+**Resolution/verification:** The workflow was changed to use `git lfs ls-files --long` and inspect actual working-tree pointer contents and declared sizes. The corrected preflight again reported:
+- `LFS_POINTER_COUNT=0`
+- `LFS_TOTAL_BYTES=0`
+- `LFS_POINTER_PATHS_MISSING=0`
+- No `.gitmodules` file was present.
+
+**Caveat:** The recorded tag inspection found no LFS pointer paths using the corrected method. If a later checkout method or a different engine ref is used, repeat the LFS and submodule checks. Do not assume all future refs have identical asset requirements.
+
+### 3.5 Runner did not contain Unreal Engine or Android build tools
+**Symptom:** The first free-runner preflight showed no UnrealBuildTool, no `RunUAT.sh`, and no Android SDK/NDK in that preflight environment.
+
+**Resolution:** No installation or compilation was attempted. Instead, separate source/toolchain inspection workflows were created to determine exact requirements before downloading large dependencies.
+
+**Reason:** Standard GitHub-hosted runners do not include Epic's proprietary engine source/build environment automatically.
+
+### 3.6 Path A source issues
+A separate branch `fix/path-a-android-safety` was created from `master`; four files were changed and the work was submitted as Draft PR #1. `master` was not modified.
+
+Recorded fixes:
+1. `Source/DarkLab/VirtualMenuCursor.cpp`
+   - If synthetic mouse-button injection fails, remove `LeftMouseButton` from `SyntheticPressedButtons` before notifying rejection.
+   - Ensure `InjectButtonUp` only releases a button that is actually pressed, preventing orphan Up events.
+   - Correct app-reactivation delegate wiring: `ApplicationHasReactivatedDelegate` calls `OnAppReactivated`, not `OnAppDeactivated`.
+   - Keep `OnAppDeactivated` responsible for `ResetInteraction`.
+   - On reactivation, refresh window bounds and resynchronize cursor state.
+2. `Source/DarkLab/VirtualMenuCursor.h`
+   - Add declaration for `OnAppReactivated()`.
+3. `Source/DarkLab/MainPlayerController.cpp`
+   - Remove per-frame warning logging from `PlayerTick`.
+4. `Config/DefaultEngine.ini`
+   - Normalize collision profile configuration by removing diff marker characters.
+   - Restore `WorldStatic=ECR_Block` for Spectator.
+   - Restore `Visibility=ECR_Block` for UI.
+   - Preserve custom channels Activatable and Activator.
+
+Commits:
+- `f3030983a5a90e6d0158634a24c3723deb83b734`
+- `4dd43dd92f6c9dbcd863520b4415087a5f4549b9`
+- `23880ea637446524a955e42120bd3942e12ec4c5`
+- `b16dcb8c8fdb6f123a6c84e70f527342d366b215`
+
+These are source-level fixes only. They have not yet been validated by a complete Android build or device test.
+
+## 4. Free GitHub Actions resource measurements
+
+The free-runner preflight previously measured approximately:
+- Ubuntu hosted runner
+- 4 CPU cores
+- 15 GiB RAM
+- 145 GB total disk, about 85–90 GB free
+- DarkLab checkout including restored LFS assets: about 1.8 GB
+- DarkLab LFS: 395 objects, all restored in the project preflight; zero missing pointers
+- Java present
+- Android SDK/NDK and Unreal Engine build tools absent in that particular preflight
+
+An Epic source checkout in the later UE 4.19 inspections was about 1.4 GB. The exact runner image was Ubuntu 26.04 in the recorded run.
+
+**Resource warning:** These resources are not proof that compiling UE 4.19 is feasible. A full engine build may require substantially more disk, memory, CPU time, and dependencies than a source checkout. GitHub-hosted runners are ephemeral, so engine compilation and packaging must fit within the available job time and disk limits.
+
+## 5. Latest UE 4.19 Android compatibility inspection
+
+Workflow:
+`.github/workflows/ue419-legacy-android-compatibility.yml`
+
+Run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51531133391
+
+Commit:
+`d84f9d8046ec8b98ddd9b7c0da3ea343003ace79`
+
+Result:
+`LEGACY_ANDROID_COMPATIBILITY_INSPECTION_COMPLETE`
+
+### Verified Android toolchain expectations in UE 4.19 source
+
+The inspected `AndroidToolChain.cs` explicitly:
+- Requires the environment variable `NDKROOT`.
+- Searches for legacy NDK toolchain layouts and supports older Clang toolchains such as 3.6, 3.5, and 3.3, with a fallback to the generic LLVM toolchain path when it can parse `AndroidVersion.txt`.
+- Builds paths to GCC 4.9 (with fallbacks) architecture toolchains such as `arm-linux-androideabi-4.9` and `aarch64-linux-android-4.9`.
+- Uses legacy sysroot paths such as `platforms/android-<API>/arch-arm` and `arch-arm64`.
+- Uses legacy GNU STL paths under `sources/cxx-stl/gnu-libstdc++`.
+- Uses `sources/android/native_app_glue` and `sources/android/cpufeatures`.
+
+The inspected runner had:
+- Android platforms beginning at API 34 and newer; no API 26 platform was listed.
+- Build Tools 34 through 37.
+- NDK 27.3, 29.0, and 30.0.
+- NDK 27.3 lacked:
+  - `toolchains/arm-linux-androideabi-4.9`
+  - `toolchains/aarch64-linux-android-4.9`
+  - `sources/cxx-stl/gnu-libstdc++/4.9`
+  - `platforms/android-21/arch-arm`
+  - `platforms/android-21/arch-arm64`
+- `sources/android/native_app_glue` was present.
+- Java installations included Temurin 11, 17, 21, and 25. The prior report's statement that only Java 25 was present was inaccurate; the inspected runner has multiple Java installations.
+- Project configuration requests SDK API 26 and NDK API 21.
+
+**Conclusion:** The runner's preinstalled NDK 27+ is not a drop-in compatible toolchain for this UE 4.19 source. The legacy GCC/gnu-libstdc++ and platform sysroot paths expected by the engine are absent. The installed modern Android SDK platforms also do not directly match the project's configured API 26. This is a verified incompatibility of the preinstalled toolchain, not proof that UE 4.19 cannot be built with a separately installed legacy toolchain.
+
+### Linux engine setup notes
+The UE 4.19 Linux README inspected by the workflow mentions Clang 3.9.0, with 3.5–3.8 also potentially able to compile the engine, and at least 20 GB of free disk space. Its Linux setup script includes old distribution-specific package dependencies and Clang packages.
+
+The runner is Ubuntu 26.04, substantially newer than the original supported Linux environments. Compatibility of the old setup script and dependencies is not yet proven.
+
+## 6. Workflows and repository artifacts created
+
+Previously created workflows:
+- `.github/workflows/extract-darklab-patches.yml`
+- `.github/workflows/free-runner-preflight.yml`
+- `.github/workflows/epic-ue-access-probe.yml`
+- `.github/workflows/epic-ue-auth-probe.yml`
+- `.github/workflows/epic-ue-lfs-preflight.yml`
+- `.github/workflows/ue419-android-toolchain-preflight.yml`
+- `.github/workflows/ue419-legacy-android-compatibility.yml`
+
+Important runs:
+- DarkLab ZIP extraction: https://github.com/h94687820/DarkLab-port/actions/runs/51430271407
+- Epic authenticated access probe: https://github.com/h94687820/DarkLab-port/actions/runs/51529729596
+- Epic UE 4.19 source/LFS inspection: https://github.com/h94687820/DarkLab-port/actions/runs/51530633988
+- Latest Android compatibility inspection: https://github.com/h94687820/DarkLab-port/actions/runs/51531133391
+
+The first UE 4.19 Android preflight workflow is:
+`.github/workflows/ue419-android-toolchain-preflight.yml`
+It inspects runner packages, engine files, LFS pointers, and submodules without installing the Android toolchain or compiling.
+
+## 7. Current blockers — not yet resolved
+
+1. **Legacy Android NDK:** Need a compatible NDK distribution containing the toolchain and GNU STL layout expected by UE 4.19. Do not assume NDK r12b, r14b, or another version without validating it against the source and project.
+2. **Android SDK API 26:** Need the appropriate SDK platform/build tools for the project's configured values, or a carefully tested configuration adjustment. Do not change project settings speculatively.
+3. **Java:** Java 11/17/21/25 are installed on the runner, but the exact Java version required by UE 4.19's Android packaging/Gradle scripts must be established. Do not assume Java 25 is suitable.
+4. **Linux host compatibility:** The runner uses Ubuntu 26.04. The old UE 4.19 Linux setup dependencies and compiler toolchain may not work on this image. A compatible container or older supported environment may be required.
+5. **Engine setup dependencies:** `Setup.sh` / GitDependencies and any engine setup downloads have not been run. Their download size, disk impact, and duration must be estimated before execution.
+6. **Build resource budget:** No full Unreal Engine build, project compile, Android package, or APK has been completed.
+7. **Device test:** No APK has been installed or tested on the user's Android phone yet.
+
+## 8. Recommended next steps
+
+1. Inspect the full UE 4.19 Linux README, Android setup documentation, `Setup.sh`, `AndroidToolChain.cs`, and UAT/Gradle scripts for exact supported toolchain versions.
+2. Identify an official, obtainable legacy Android NDK and SDK package combination compatible with UE 4.19. Confirm download availability and size. Avoid obsolete package guesses.
+3. Test package installation and required directory layout in a disposable GitHub Actions job without compiling the engine. Verify all required binaries, sysroots, STL headers/libraries, and API levels.
+4. Determine whether Ubuntu 26.04 can host UE 4.19, or whether a compatible older Linux container/image is needed. Check free-runner disk and job-time limits.
+5. Only after these checks, estimate engine setup dependency size/time. Ask before any action that could incur cost; use free runners only by default.
+6. If viable, run engine setup and a minimal engine/toolchain validation, then compile/package the full DarkLab Android project from the Path A branch with LFS enabled for the project checkout.
+7. Publish the APK as a workflow artifact/release only after the build succeeds. Then the user installs and tests it on the actual phone.
+8. First evaluate gameplay with the external GamePad if needed; test Path A cursor/touch independently.
+9. Do not begin Path B unless Path A's failure is demonstrated on the actual APK.
+
+## 9. Operational safety rules
+
+- Keep all work isolated from `master` until the user explicitly approves integration.
+- Keep PR #1 Draft and unmerged during validation.
+- Never expose `UE_SOURCE_TOKEN` or any other credential.
+- Do not download huge dependencies or run full engine compilation before checking disk/time budget.
+- Do not use paid servers or services without explicit user approval.
+- Do not report source inspection as a successful build.
+- Record new failures, exact error messages, root causes, and tested resolutions in this report as work continues.
+
+---
+
+## 10. Current status snapshot
+
+| Area | Status |
+|---|---|
+| Epic source access | Verified through Actions secret |
+| UE 4.19.0 source ref | Verified |
+| DarkLab project checkout/LFS | Previously verified complete |
+| Path A source fixes | Committed on separate branch; Draft PR |
+| Free runner resources | Measured |
+| Preinstalled modern NDK compatibility | Incompatible with legacy paths inspected |
+| Legacy NDK/SDK combination | Not yet selected or tested |
+| Linux host compatibility | Not yet proven |
+| Full engine build | Not started |
+| Android APK | Not built |
+| Real-device test | Not performed |
