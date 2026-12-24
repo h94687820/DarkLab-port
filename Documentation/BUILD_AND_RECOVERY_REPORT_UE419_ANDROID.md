@@ -645,3 +645,25 @@ The diagnostic retry confirms that the earlier visible `yes: standard output: Br
 This validates SDK package availability, installation, and required file paths on an ephemeral runner. It does not yet prove that UE 4.19's Android packaging scripts can use this SDK, nor that a complete engine or game build succeeds. The SDK installation is not persistent after the GitHub Actions job ends.
 
 Next: inspect UE 4.19's Android build scripts and establish the appropriate JDK 8 distribution/checksum, then perform a bounded compatibility preflight before attempting a full engine build.
+
+
+## 23. JDK 8 compatibility preflight workflow added — 2026-12-24
+
+Added workflow:
+`.github/workflows/ue419-jdk8-preflight.yml`
+
+Commit:
+`cba5773ac6416078e51c4b36ac02ea77f5793854`
+
+Purpose:
+- Install Temurin JDK 8 x64 on Ubuntu 22.04 using the maintained `actions/setup-java@v4` action.
+- Verify the Java runtime, Java compiler (`javac`), and `keytool`.
+- Record JAVA_HOME and Java version without exposing secrets.
+- Keep a 10 GiB free-disk guard and a 20-minute job timeout.
+
+Rationale:
+- UE 4.19's historical Android setup targets the legacy Java 8 toolchain.
+- The Android command-line tools preflight was successful under Java 17. This workflow tests JDK 8 independently rather than replacing the Java 17 runtime used by current SDK Manager.
+- A later combined compatibility test must explicitly select Java 17 for SDK Manager installation/maintenance and Java 8 for the legacy UE 4.19 build process if the engine scripts require it.
+
+Status at report update: workflow added; its execution result has not yet been checked. No engine source, game source, master branch, or PR #1 was changed.
