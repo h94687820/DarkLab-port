@@ -18,7 +18,7 @@ jobs:
     steps:
       - name: Select ten official Linux and Android packs, download, and verify
         env:
-          UE_SOURCE_TOKEN: \${{ secrets.UE_SOURCE_TOKEN }}
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
         run: |
           set +x
@@ -54,7 +54,7 @@ jobs:
 
           set +e
           mono "$EXE" --root="$PWD" --dry-run 2>&1 | tee "$RUNNER_TEMP/gitdeps-dryrun.log"
-          DRY_STATUS=\${PIPESTATUS[0]}
+          DRY_STATUS=${PIPESTATUS[0]}
           set -e
           test "$DRY_STATUS" -eq 0
 
@@ -128,7 +128,7 @@ jobs:
         with:
           name: ue419-ten-pack-verification
           path: |
-            \${{ runner.temp }}/selected-packs.tsv
-            \${{ runner.temp }}/gitdeps-dryrun.log
+            ${{ runner.temp }}/selected-packs.tsv
+            ${{ runner.temp }}/gitdeps-dryrun.log
           if-no-files-found: ignore
           retention-days: 7
