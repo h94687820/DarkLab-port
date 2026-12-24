@@ -1114,3 +1114,30 @@ The workflow is designed to:
 Current state at report update: workflow queued; results not yet available.
 
 Safety: no Epic GitDependencies payload download, no Setup.sh, no UpdateDeps.sh, no --all, no paid runner, no full engine build, no APK. Master and PR #1 remain untouched.
+
+## 41. Complete-source GitDependencies dry-run succeeded; size parser corrected — 2026-12-24
+
+Successful full-source run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51536324899
+Job ID: `159274388648`
+Workflow commit: `446ba6bf3fcba8a33ee58a639026db143e6d51b1`
+Final marker: `RESULT=UE419_FULL_SOURCE_DRY_RUN_COMPLETE`.
+
+Verified results:
+1. The Epic `4.19.0-release` source checkout was expanded from sparse checkout to the complete tracked source tree. Working-tree size: **1,189,698,623 bytes (reported by du as 1.4G)**.
+2. The official Google NDK r12b archive passed its SHA-1 check; NDKROOT was set before GitDependencies ran.
+3. Mono/xbuild successfully compiled the GitDependencies utility.
+4. GitDependencies completed `--dry-run` with exit code 0. It reported the expected platform defaults: excluding Win32, Win64, and Mac.
+5. Manifest structure was confirmed: `Files` entries map names to hashes; `Blobs` records carry logical sizes and pack hashes; `Packs` records carry compressed sizes and remote paths.
+6. No Epic dependency payload was downloaded. Only the ephemeral source checkout, official NDK r12b, and build tooling were used.
+
+Parser correction:
+- The first workflow parser incorrectly matched only paths beginning `Engine/`; GitDependencies output also includes root-level `.tgitconfig`, `FeaturePacks/`, `Samples/`, and `Templates/`. Its displayed zero count was therefore invalid.
+- The raw job log was independently inspected: it contains **29,918 unique Add paths** (including the root-level entries); 1,356 paths contain an `/Android/` segment, 800 contain `/Linux/`, and 9,142 contain `/ThirdParty/`. These are category/path counts, not download-size totals.
+- The inventory workflow was corrected in commit `70d23994a44796f6d0a0fb230b008eed236cb6da` to map all dry-run paths to manifest File/Blob/Pack records, count unique blobs and packs, and calculate both logical bytes and compressed network bytes. The corrected run is required before using any size estimate.
+
+Safety and limits:
+- Do not use the raw 29,918 count as a download plan.
+- Do not run the real downloader, `Setup.sh`, `UpdateDeps.sh`, or `--all` until the corrected path-to-manifest mapping and pack-size totals are checked.
+- This remains an inventory-only result; no UE engine build, DarkLab project build, cook, APK, installation, or phone test has occurred.
+- No paid service used; `master` remains unchanged and PR #1 remains unmerged.
