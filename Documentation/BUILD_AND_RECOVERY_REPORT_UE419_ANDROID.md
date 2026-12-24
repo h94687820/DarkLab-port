@@ -2382,3 +2382,35 @@ Repository research:
 - Do not repeat the 30+ minute engine/native build until a viable source for this exact plugin version has been confirmed.
 
 Current conclusion: Android native compilation is proven for ARMv7 and ARM64 in this run; APK packaging remains blocked by unresolved retrieval of Android Gradle Plugin 2.2.2. No APK has been produced or device-tested.
+
+
+## 105. Android Gradle Plugin 2.2.2 mirror probe passed and build workflow updated — 2026-12-24
+
+Repository probe workflow:
+https://github.com/h94687820/DarkLab-port/actions/runs/51585426461
+- Job ID: 159437512506
+- Conclusion: success.
+- Artifact ID: 17768170550 (probe report only).
+- Exact artifact checks:
+  - `https://maven.aliyun.com/repository/public`: POM HTTP 200, 1,284 bytes, valid XML; JAR HTTP 200, 57,888 bytes, valid ZIP archive.
+  - `https://maven.aliyun.com/repository/jcenter`: POM HTTP 200 and valid XML; JAR HTTP 200 and valid ZIP archive.
+  - `https://repo.huaweicloud.com/repository/maven`: POM HTTP 200 and valid XML; JAR HTTP 200 and valid ZIP archive.
+  - Google Maven and Aliyun Google-specific mirror returned 404 for this old AGP version.
+  - Legacy Bintray AndroidTools URL returned 404.
+- This confirms that the exact AGP 2.2.2 POM and JAR are retrievable from the three mirrors above; it does not yet prove all transitive dependencies resolve through them.
+
+Android workflow changes:
+- Added Aliyun public Maven and Huawei Cloud Maven as repositories before JCenter in the generated Gradle buildscript repository block.
+- Added runtime verification of the AGP 2.2.2 POM as valid XML and JAR as a valid ZIP archive.
+- Gradle retry remains packaging-only after UBT has compiled and staged the native ARMv7/ARM64 libraries.
+- Did not upgrade AGP, Gradle wrapper, or change project engine version.
+- Branch remains `ci/free-runner-preflight`; master and PR #1 remain untouched.
+- New Android build triggered by workflow commits; must inspect its result before claiming packaging success.
+
+Next validation:
+- Confirm the generated Gradle file actually receives both mirror URLs as separate repository declarations.
+- Confirm Gradle resolves AGP and its transitive dependencies.
+- If packaging succeeds, validate APK package name, zipalign, and both ABI libraries, then upload the APK artifact.
+- If it fails, inspect the next missing dependency and add only evidence-backed mirrors; do not blindly upgrade the old Android build stack.
+
+Status: repository availability is proven; APK packaging and device testing are still pending.
