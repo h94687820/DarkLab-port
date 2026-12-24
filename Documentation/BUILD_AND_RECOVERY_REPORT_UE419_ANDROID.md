@@ -2539,3 +2539,18 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - The post-build APK discovery command failed to parse because the shell find grouping parentheses were double-escaped in the YAML script. Consequently the workspace-wide APK search did not execute, and no APK validation/upload occurred in this run.
 - Corrected the find expression to use shell grouping escapes and committed the fix on ci/free-runner-preflight: b9fb041058c45643199765815d7fdd327d32d3c6.
 - A new checkpoint-only packaging run is triggered by the workflow update. APK existence and validity remain unconfirmed until that run completes.
+
+
+## 113. First Android APK successfully packaged from persistent checkpoint
+
+- Package-only workflow run: https://github.com/h94687820/DarkLab-port/actions/runs/51608242879
+- Run ID: 51608242879; job ID: 159513699013; conclusion: success.
+- Reused and verified the saved Gradle checkpoint; downloaded artifact digest matched the recorded SHA-256. JDK 17, Android SDK API 26 / Build Tools 26.0.2, checksum-verified NDK r12b, and JDK 8 setup succeeded.
+- Gradle :app:assembleDebug completed with BUILD SUCCESSFUL.
+- Discovered APK: Binaries/Android/DarkLab-armv7-es2.apk.
+- APK metadata verified by aapt: package com.darklab.port, versionCode 1, versionName 0.0.5.7.
+- zipalign -c 4 completed successfully.
+- APK archive contains lib/armeabi-v7a/libUE4.so; the generated APK reports only native-code: armeabi-v7a. It does NOT contain an arm64-v8a UE4 library. Treat this as an ARMv7-only development APK, not a universal ARMv7+ARM64 package.
+- Uploaded artifact: darklab-android-development-apk, artifact ID 17777582373, size 44,080,705 bytes, SHA-256 of artifact archive 804d09d15b57fee3692d9b3394dc466b17a980bd41aae09bba0d86cc4e2d1f4f, expires 2027-01-07T14:51:12Z.
+- Download page: https://github.com/h94687820/DarkLab-port/actions/runs/51608242879/artifacts/17777582373
+- This confirms a structurally validated ARMv7 APK was produced and uploaded. It has NOT been installed or launched on a physical Android device; Path A remains untested. Need separately produce/verify an ARM64 APK before assuming compatibility with 64-bit-only devices.
