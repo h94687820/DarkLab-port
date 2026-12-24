@@ -2682,3 +2682,14 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - No Linux `UE4Editor-Cmd` build or Cook was attempted in this run; no PAK/OBB was created; Android C++ was not rebuilt.
 - Added lightweight workflow `.github/workflows/ue419-source-uata-path-diagnostic.yml` in commit `e6aa683b98932b903755b2c00384317bd904d259`. It checks the official UE 4.19 tag's Git tree, BatchFiles directory and all UAT/AutomationTool candidates without downloading the 6.1 GiB dependency payload or running any build.
 - Next step: inspect the diagnostic artifact, determine whether RunUAT is absent from the release tag, located elsewhere, or omitted by the checkout behavior. Only then adjust the UAT invocation/path. Do not restart the full Cook workflow until this is known.
+
+
+## 125. نجاح فحص مصدر UAT الرسمي وتضييق سبب غياب الملف من مجلد العمل (2026-12-24)
+
+- نجح التشغيل التشخيصي الخفيف [51655960438](https://github.com/h94687820/DarkLab-port/actions/runs/51655960438)، Job `159673270490`، دون تنزيل اعتماديات Unreal أو تنفيذ أي بناء.
+- أكد `git ls-tree -r HEAD` أن الإصدار الرسمي `4.19.0-release`، commit `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`، يحتوي المسار الدقيق `Engine/Build/BatchFiles/RunUAT.sh`.
+- أكد فهرس المصدر وجود ملفات AutomationTool ومشروعه `AutomationTool.csproj` وملف `BuildCookRun.Automation.cs`، كما أظهر أن مجلد `Engine/Build/BatchFiles` موجود.
+- لكن قائمة الملفات الفعلية في مجلد العمل لم تعرض `RunUAT.sh`، وكذلك بحث الملفات لم يعثر عليه؛ بينما أظهر Git tree أنه tracked. كما أظهر الفحص أن الـworktree ليس sparse checkout.
+- النتيجة: السكربت ليس غائباً عن إصدار Epic، والمشكلة تقع بين Git tree ومحتوى worktree بعد checkout. لم يثبت بعد إن كان السبب نوع Git entry (مثل symlink) أو checkout/materialization؛ يلزم فحص mode وblob target قبل اختيار الإصلاح.
+- لم يتم بناء `UE4Editor-Cmd` أو تشغيل Cook/Stage في هذا الفحص، ولم ينتج PAK/OBB أو APK جديد. لم تتم إعادة Compile Android.
+- الخطوة التالية: فحص `git ls-tree` mode و`git cat-file` للمدخل نفسه، ثم استعادة المسار الصحيح أو إصلاح checkout في Workflow Cook. لا نعيد تشغيل Cook الثقيل قبل تثبيت هذا الإصلاح.
