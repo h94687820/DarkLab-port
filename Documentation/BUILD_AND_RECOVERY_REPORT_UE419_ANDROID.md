@@ -1630,3 +1630,21 @@ A controlled workflow was added to use the official release attachment and test 
 This is the first direct test of a pack URL derived from Epic's official release manifest. No pack request result is available yet.
 
 No dependency payload pack acquired yet; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
+
+
+## 63. Official single-pack download succeeded, SHA-1 interpretation requires source verification — 2026-12-24
+
+Controlled test run: https://github.com/h94687820/DarkLab-port/actions/runs/51543152459 (job `159296733407`).
+- Official release manifest fetched successfully.
+- Exact first-pack URL derived from Epic source: `http://cdn.unrealengine.com/dependencies/UnrealEngine-ceb414f2e1e3da04/00024e0f6f3c194f41fd9d5c3afa1aaa548be42b`.
+- Range probe: HTTP 206, exactly 1 byte.
+- Full pack download: HTTP 200, exactly 523,058 bytes, matching `CompressedSize`.
+- Manifest pack `Hash`: `00024e0f6f3c194f41fd9d5c3afa1aaa548be42b`.
+- SHA-1 of downloaded bytes: `bd2c15d0bedf6f62581fcf92ea4a52de9d81cc5d`, not equal to manifest `Hash`.
+- The test therefore correctly failed its integrity check; do not treat the pack as verified or begin bulk acquisition.
+
+Follow-up workflow added to inspect the exact Epic GitDependencies hash-validation implementation before changing any verification assumption:
+- Workflow run: https://github.com/h94687820/DarkLab-port/actions/runs/51543299777
+- Status at report update: queued.
+
+Important progress: the CDN is reachable for the exact official release pack URL, and one complete pack can be downloaded. Remaining issue is understanding the official pack-hash semantics or whether the selected manifest's hash identifies a different representation. No dependency batch downloaded; no engine build, cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
