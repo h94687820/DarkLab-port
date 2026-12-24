@@ -2498,3 +2498,12 @@ Package-only run:
 - At report update time it was queued; artifact download and checkpoint validation had not yet been confirmed.
 
 The full build failure is therefore recoverable from the saved packaging stage. No APK success is claimed until the package-only workflow validates and uploads it. No device test has occurred. `master` remains unchanged; PR #1 remains unmerged; Path B has not started.
+
+
+## 109. Checkpoint package retry: local.properties line-ending defect (2026-12-24)
+- Package-only run: https://github.com/h94687820/DarkLab-port/actions/runs/51603492933 (run 51603492933, job 159497785816).
+- Successfully downloaded the 1,965,227,063-byte checkpoint; SHA-256 matched the saved artifact digest. Checkpoint validation passed and found 6 native .so files, including staged UE4 libraries.
+- JDK 17, Android SDK API 26 / Build Tools 26.0.2, NDK r12b checksum validation, and JDK 8 setup all passed.
+- Gradle stopped during project configuration because generated local.properties contained literal backslash-n characters between sdk.dir and ndk.dir. This caused AGP 2.2.2 to parse the SDK path as a combined, nonexistent directory. This is a packaging-workflow script defect, not a missing SDK/NDK or lost checkpoint.
+- Corrected the Python writer in .github/workflows/ue419-darklab-android-package-checkpoint.yml to write actual newline characters between properties. The saved checkpoint run ID 51599150384 remains the input; no engine rebuild or dependency reacquisition is intended.
+- Fix commit: 1de2dff2a34e616bf20b4246d0068c96eae374c. A new package-only run is triggered by this workflow-file change. No APK has been produced or tested yet.
