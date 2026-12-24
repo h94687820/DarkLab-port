@@ -1,0 +1,54 @@
+name: UE 4.19 CodeWorks NDK r12b Package Check
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-codeworks-r12b-package-check.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Inspect bundled CodeWorks installer and exact NDK r12b setup
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          if [ -z "${UE_SOURCE_TOKEN:-}" ]; then
+            echo "RESULT=SECRET_MISSING"
+            exit 2
+          fi
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+          mkdir -p "$RUNNER_TEMP/ue419-codeworks"
+          cd "$RUNNER_TEMP/ue419-codeworks"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+
+          echo "=== Android extras directories ==="
+          find Engine/Extras -maxdepth 4 -type d \( -iname '*android*' -o -iname '*codeworks*' -o -iname '*androidworks*' \) -print | sort
+          echo "=== Android setup/installer files ==="
+          find Engine/Extras -maxdepth 6 -type f \( -iname '*setup*android*' -o -iname '*codeworks*' -o -iname '*androidworks*' -o -iname '*ndk*' \) -print | sort | head -n 250
+          echo "=== References to CodeWorks, r12b, SDK API, and download URLs ==="
+          grep -RInE 'CodeWorks|1R6u1|r12b|12b|android-26|SDKAPILevel|NDKAPILevel|http[s]?://' Engine/Extras/AndroidWorks Engine/Extras/Android Engine/Build/BatchFiles 2>/dev/null | head -n 260 || true
+          echo "=== Project-specific Android SDK settings ==="
+          echo "Project config is checked separately in DarkLab-port; UE 4.19 source confirms engine-side installer behavior."
+          echo "=== Linux runner and download capacity ==="
+          uname -a
+          df -h /
+          free -h
+          git config --local --unset http.https://github.com/.extraheader || true
+          echo "RESULT=CODEWORKS_R12B_SOURCE_INSPECTION_COMPLETE"
+          echo "No installer was executed and no SDK/NDK package was downloaded."
