@@ -133,6 +133,13 @@ jobs:
           echo "LLVM_ROOT=$LLVM_ROOT" >> "$GITHUB_ENV"
           echo "RESULT=UE419_HOST_CLANG50_READY"
 
+      - name: Set up JDK 17 for current Android command-line tools
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          architecture: x64
+
       - name: Install Android SDK API 26 and Build Tools 26.0.2
         shell: bash
         run: |
