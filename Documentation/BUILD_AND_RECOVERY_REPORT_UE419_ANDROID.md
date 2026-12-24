@@ -307,3 +307,39 @@ Its purpose is to print the exact contents of `CodeWorksforAndroid.tps` and inve
 ### Next action
 
 Check whether the metadata workflow started and retrieve its logs. Determine the exact installer source URL, package identifier, and version from the TPS metadata. Before downloading anything, verify that the source is official, still reachable, legally accessible to this user, and compatible with the runner. If the metadata only points to a discontinued installer, investigate official archived alternatives rather than using unverified mirrors.
+
+
+## 13. Exact CodeWorks metadata and official NVIDIA archive verification — 2026-12-24
+
+The follow-up workflow completed successfully:
+https://github.com/h94687820/DarkLab-port/actions/runs/51531566185
+
+Commit:
+`f16bef21721eca743c64dc235bd60a12f34eb0f2`
+
+Authenticated source file:
+`EpicGames/UnrealEngine`, tag `4.19.0-release`, path `Engine/Extras/AndroidWorks/CodeWorksforAndroid.tps`.
+
+Exact metadata findings:
+- Name: `CodeWorks for Android`
+- Date: `2016-06-07`
+- Function: "Packaged downloader that gets development pack from Nvidia site"
+- Justification: "We're using version 1R4, but intend to use all subsequent versions"
+- EULA URL: `https://developer.nvidia.com/codeworks-android`
+- The entire inspected `Engine/Extras/AndroidWorks` directory contained only this 760-byte TPS metadata file. No installer binary was present in that directory.
+- This 2016 metadata is not proof that UE 4.19's intended Android toolchain is 1R4. The official UE 4.20 release notes explicitly identify NDK 12b and a new CodeWorks 1R6u1 installer replacing 1R5 before release. Thus 1R6u1 + NDK r12b remains the appropriate historical target for this project.
+
+Official NVIDIA archive verification:
+- Archive page: `https://developer.nvidia.com/codeworks-android-archive`
+- It lists CodeWorks 1R6 and identifies archived releases as unsupported.
+- The Linux 64-bit 1R6 download link redirects to NVIDIA login; the archive marks access as "RDP required".
+- This confirms an official distribution path exists in NVIDIA's archive, but automated unauthenticated download is not currently verified. Do not attempt to bypass NVIDIA's access gate or use third-party mirrors.
+- NVIDIA's current download center lists 1R6 as including NDK r12b, SDK 24.4.1, platform tools 24.0.1, and build tools 24.0.1.
+
+Sources:
+- Epic UE 4.20 release notes: https://www.unrealengine.com/blog/unreal-engine-4-20-released
+- NVIDIA CodeWorks archive: https://developer.nvidia.com/codeworks-android-archive
+- NVIDIA developer download center: https://developer.nvidia.com/tools-downloads
+
+### Next safe step
+The user may need to sign in to NVIDIA and verify whether their account can access the archived Linux 64-bit CodeWorks 1R6 package. Once a lawful official download is available, test its acquisition and inspect the archive in an isolated, disk-guarded workflow before installation. Do not start a full UE build yet.
