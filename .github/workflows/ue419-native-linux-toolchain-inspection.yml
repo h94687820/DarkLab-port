@@ -1,0 +1,68 @@
+name: UE 4.19 Native Linux Toolchain Inspection
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-native-linux-toolchain-inspection.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Inspect Epic native Linux toolchain setup and official download endpoints
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        shell: bash
+        run: |
+          set +x
+          set -euo pipefail
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w0)"
+          mkdir -p "$RUNNER_TEMP/ue419-toolchain"
+          cd "$RUNNER_TEMP/ue419-toolchain"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          git sparse-checkout init --cone
+          git sparse-checkout set Engine/Build/BatchFiles/Linux Engine/Source/Programs/UnrealBuildTool Engine/Source/Programs/AutomationTool
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+          git config --local --unset http.https://github.com/.extraheader || true
+          unset UE_SOURCE_TOKEN
+
+          echo "=== Epic Linux Setup.sh ==="
+          sed -n '1,320p' Engine/Build/BatchFiles/Linux/Setup.sh
+          echo "=== Linux Toolchain README and helper scripts ==="
+          find Engine/Build/BatchFiles/Linux/Toolchain -maxdepth 3 -type f -print 2>/dev/null | sort || true
+          for f in Engine/Build/BatchFiles/Linux/Toolchain/README.md Engine/Build/BatchFiles/Linux/Toolchain/*.sh; do
+            if [ -f "$f" ]; then echo "--- $f ---"; sed -n '1,320p' "$f"; fi
+          done
+          echo "=== Native compiler version and expected toolchain references ==="
+          rg -n -i --no-messages 'clang|toolchain|centos|cdn\.unrealengine|wget|curl|tar|LINUX_MULTIARCH_ROOT|ToolchainVersion' Engine/Build/BatchFiles/Linux Engine/Source/Programs/UnrealBuildTool/Platform/Linux | head -900
+          echo "=== Candidate URLs extracted from Epic scripts ==="
+          rg -o 'https?://[^ "'\''<>)]+' Engine/Build/BatchFiles/Linux | sort -u | tee "$RUNNER_TEMP/epic-linux-toolchain-urls.txt" || true
+          echo "=== Official endpoint probes (headers only) ==="
+          while IFS= read -r url; do
+            case "$url" in *unrealengine.com*|*amazonaws.com*) echo "--- $url"; curl -ILsS --max-time 25 "$url" | sed -n '1,24p' || true ;; esac
+          done < "$RUNNER_TEMP/epic-linux-toolchain-urls.txt"
+          echo "=== Ubuntu 22.04 host packages ==="
+          sudo apt-get update
+          apt-cache policy clang-5.0 lld-5.0 clang lld mono-devel mono-xbuild
+          echo "=== Source checkout footprint ==="
+          du -sh .
+          df -h /
+          echo "RESULT=UE419_NATIVE_LINUX_TOOLCHAIN_INSPECTION_COMPLETE"
+      - name: Preserve inspection output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-native-linux-toolchain-inspection
+          path: ${{ runner.temp }}/epic-linux-toolchain-urls.txt
+          if-no-files-found: ignore
+          retention-days: 7
