@@ -35,4 +35,10 @@ jobs:
           grep -n -E 'BaseUrl|cdn\.unrealengine|baseurl|BaseURL' /tmp/ue419/Engine/Source/Programs/GitDependencies/Program.cs /tmp/ue419/Engine/Build/Commit.gitdeps.xml | head -80 || true
           echo "=== GitDependencies command-line options around URL handling ==="
           grep -n -E 'BaseUrl|BaseURL|baseurl|cdn\.unrealengine|UriBuilder|Download' /tmp/ue419/Engine/Source/Programs/GitDependencies/Program.cs | head -100 || true
+          echo "=== Manifest loading and command-line parsing ==="
+          grep -n -E 'GetCommandLineArgs|CommandLine|Parse|Manifest|BaseUrl|BaseURL|baseurl|--[a-zA-Z]' /tmp/ue419/Engine/Source/Programs/GitDependencies/Program.cs | head -180 || true
+          echo "=== BaseUrl references in GitDependencies source ==="
+          grep -R -n -E 'BaseUrl|BaseURL|baseurl|BaseUrl =' /tmp/ue419/Engine/Source/Programs/GitDependencies | head -160 || true
+          echo "=== Dependency manifest type definitions ==="
+          grep -R -n -E 'class DependencyManifest|struct DependencyManifest|BaseUrl' /tmp/ue419/Engine/Source/Programs/GitDependencies /tmp/ue419/Engine/Source/Programs/UnrealBuildTool | head -160 || true
           echo "RESULT=CDN_DENIAL_DETAILS_CAPTURED"
