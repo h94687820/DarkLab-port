@@ -1,4 +1,4 @@
-name: UE 4.19 official single-pack access test
+name: UE 4.19 pack hash verification method inspection
 
 on:
   push:
@@ -11,61 +11,24 @@ permissions:
   contents: read
 
 jobs:
-  test-one-pack:
+  inspect-hash:
     runs-on: ubuntu-22.04
     steps:
-      - name: Fetch official manifest and test one small pack
+      - name: Inspect official hash verification implementation
         env:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.19.0-release" -o release.json
-          ASSET_ID="$(python3 -c "import json; d=json.load(open('release.json')); print(next(x['id'] for x in d['assets'] if x['name']=='Commit.gitdeps.xml'))")"
-          curl -fLsS -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/octet-stream" \
-            "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" -o Commit.gitdeps.xml
-          unset UE_SOURCE_TOKEN
-          readarray -t PACK < <(python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          root=ET.parse('Commit.gitdeps.xml').getroot()
-          p=root.find('Packs').findall('Pack')[0]
-          print(root.attrib['BaseUrl'])
-          print(p.attrib['RemotePath'])
-          print(p.attrib['Hash'])
-          print(p.attrib['CompressedSize'])
-          PY
-          )
-          BASE_URL="${PACK[0]}"
-          REMOTE_PATH="${PACK[1]}"
-          HASH="${PACK[2]}"
-          EXPECTED_SIZE="${PACK[3]}"
-          URL="$BASE_URL/$REMOTE_PATH/$HASH"
-          echo "TEST_PACK_HASH=$HASH"
-          echo "TEST_PACK_COMPRESSED_SIZE=$EXPECTED_SIZE"
-          echo "TEST_PACK_URL=$URL"
-          echo "RANGE_PROBE:"
-          RANGE_CODE="$(curl -sS -L --range 0-0 -o range.bin -w '%{http_code}' "$URL")"
-          RANGE_BYTES="$(stat -c%s range.bin)"
-          echo "RANGE_HTTP_STATUS=$RANGE_CODE"
-          echo "RANGE_RESPONSE_BYTES=$RANGE_BYTES"
-          if [ "$RANGE_CODE" != "206" ] && [ "$RANGE_CODE" != "200" ]; then
-            echo "RESULT=PACK_ENDPOINT_UNAVAILABLE"
-            head -c 400 range.bin || true
-            exit 0
-          fi
-          echo "FULL_SINGLE_PACK_DOWNLOAD:"
-          FULL_CODE="$(curl -sS -L -o one-pack.bin -w '%{http_code}' "$URL")"
-          ACTUAL_SIZE="$(stat -c%s one-pack.bin)"
-          ACTUAL_SHA1="$(sha1sum one-pack.bin | cut -d' ' -f1)"
-          echo "FULL_HTTP_STATUS=$FULL_CODE"
-          echo "FULL_BYTES=$ACTUAL_SIZE"
-          echo "EXPECTED_BYTES=$EXPECTED_SIZE"
-          echo "EXPECTED_SHA1=$HASH"
-          echo "ACTUAL_SHA1=$ACTUAL_SHA1"
-          if [ "$FULL_CODE" = "200" ] && [ "$ACTUAL_SIZE" = "$EXPECTED_SIZE" ] && [ "$ACTUAL_SHA1" = "$HASH" ]; then
-            echo "RESULT=ONE_OFFICIAL_PACK_VERIFIED"
-          else
-            echo "RESULT=PACK_DOWNLOAD_OR_HASH_VERIFICATION_FAILED"
-            exit 1
-          fi
+          AUTH_B64="$(printf '%s' "x-access-token:$UE_SOURCE_TOKEN" | base64 -w0)"
+          git init ue419
+          git -C ue419 remote add origin https://github.com/EpicGames/UnrealEngine.git
+          git -C ue419 config http.extraheader "AUTHORIZATION: basic $AUTH_B64"
+          git -C ue419 fetch --depth=1 --filter=blob:none origin 8e4560b8c22b309e73ff0ce90377742c3dfe13cc
+          unset AUTH_B64 UE_SOURCE_TOKEN
+          P='Engine/Source/Programs/GitDependencies/Program.cs'
+          git -C ue419 show "FETCH_HEAD:$P" > Program.cs
+          echo "HASH_AND_CACHE_IMPLEMENTATION:"
+          grep -n -C 12 -E 'ExpectedHash|HashAlgorithm|SHA1|SHA256|ComputeHash|GetHash|HashStream|ExtractFilesThroughCache' Program.cs | tail -n 260
+          echo "DEPENDENCY_HASH_TYPES:"
+          git -C ue419 grep -n -E 'SHA1|SHA256|ExpectedHash|Pack.Hash|Blob.Hash' FETCH_HEAD -- 'Engine/Source/Programs/GitDependencies/*.cs' | head -n 160
