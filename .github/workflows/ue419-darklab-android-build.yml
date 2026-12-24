@@ -240,7 +240,7 @@ jobs:
           for p in files:
               s = p.read_text(errors="replace")
               if "jcenter()" in s:
-                  s2 = s.replace("jcenter()", 'maven { url "https://maven.aliyun.com/repository/public" }\\n        maven { url "https://repo.huaweicloud.com/repository/maven" }\\n        jcenter()')
+                  s2 = s.replace("jcenter()", 'maven { url "https://maven.aliyun.com/repository/public" }' + chr(10) + '        maven { url "https://repo.huaweicloud.com/repository/maven" }' + chr(10) + '        jcenter()')
                   p.write_text(s2)
                   changed.append(str(p))
           if not changed:
