@@ -2710,3 +2710,16 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - سبب الفشل كان في خطوة `Diagnose and validate restored checkpoints`: افترضت أن سكربت UAT موجود في المسار المطلق `$RUNNER_TEMP/ue419/Engine/...` دون اكتشاف جذر المصدر الفعلي. لذلك أعطت `MISSING_FILE` رغم نجاح فحص سلامة الملف في مرحلة سابقة. لم يبدأ بناء UE4Editor-Cmd أو Cook.
 - أصلح workflow commit `9bc87c1d09a8c9b03c2be5bd0e092d142960555c` بحيث يبحث عن `RunUAT.sh` داخل `$RUNNER_TEMP/ue419`، ويستنتج جذر UE من المسار الفعلي، ثم يتحقق من وجود `Build.sh` بجانبه. يمنع ذلك افتراض مسار غير مثبت.
 - لم يُنتج PAK/OBB، ولم تتم إعادة Compile Android، ولم يتغير master، ولم يدمج PR #1، ولم يبدأ Path B. يجب التحقق من التشغيل الجديد قبل متابعة بناء UE4Editor-Cmd وCook.
+
+## 128. Cook checkpoint run 51659586054 — root-resolution bug and correction
+
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51659586054
+- The project checkout and all 395 Git LFS payloads passed.
+- The UE 4.19 source checkout, selected Linux + Android dependency restoration, Android SDK/NDK/JDK setup, and both saved Android compile/Gradle checkpoint restorations passed.
+- The restored ARMv7 and ARM64 Android shared libraries were present and non-empty.
+- The UAT launcher was found under the actual source checkout path.
+- The diagnostic step failed because the shell formatted the candidate path using a printf format containing a double-escaped newline. This appended the literal characters `\n` to the script path, so deriving the UE root from that string failed.
+- No UE4Editor-Cmd build or Android Cook/Stage ran; no PAK/OBB was produced. The Android compile checkpoint was not rebuilt.
+- Corrected workflow commit: `fcd897a7d6b84a86612f4bc4e94f0fdf4bed28c9`.
+- The resolver now uses Bash `mapfile` to collect candidate paths as array entries, requires exactly one candidate, and strips the exact `/Build/BatchFiles/RunUAT.sh` suffix using a guarded case statement. This avoids printf newline escaping and rejects unexpected paths.
+- Next step: validate the newly triggered Cook workflow through UE root validation, then build only the Linux UE4Editor-Cmd host if needed and proceed to Cook/Stage.
