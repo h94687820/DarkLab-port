@@ -1,0 +1,61 @@
+name: UE 4.19 Clang 5.0 native host compatibility probe
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-clang50-host-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clang50:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - name: Download and verify official LLVM 5.0.0 Linux binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://releases.llvm.org/5.0.0/clang+llvm-5.0.0-linux-x86_64-ubuntu16.04.tar.xz"
+          mkdir -p "$RUNNER_TEMP/llvm50"
+          cd "$RUNNER_TEMP/llvm50"
+          curl -fL --retry 3 "$URL" -o llvm50.tar.xz
+          curl -fL --retry 3 "https://releases.llvm.org/5.0.0/clang+llvm-5.0.0-linux-x86_64-ubuntu16.04.tar.xz.sig" -o llvm50.tar.xz.sig
+          curl -fL --retry 3 "https://releases.llvm.org/5.0.0/hans-gpg-key.asc" -o llvm-release-key.asc
+          gpg --batch --import llvm-release-key.asc
+          gpg --batch --verify llvm50.tar.xz.sig llvm50.tar.xz
+          echo "ARCHIVE_BYTES=$(stat -c %s llvm50.tar.xz)"
+          sha256sum llvm50.tar.xz | tee llvm50.sha256
+          tar -xf llvm50.tar.xz
+          ROOT="$(find . -maxdepth 2 -type f -path '*/bin/clang' -printf '%h/..\n' | head -1)"
+          test -n "$ROOT"
+          echo "LLVM_ROOT=$ROOT"
+          "$ROOT/bin/clang" --version
+          "$ROOT/bin/clang++" --version
+          "$ROOT/bin/llvm-ar" --version
+          if [ -x "$ROOT/bin/ld.lld" ]; then "$ROOT/bin/ld.lld" --version; elif [ -x "$ROOT/bin/lld" ]; then "$ROOT/bin/lld" --version; else echo "LLD_BINARY_MISSING"; exit 3; fi
+          cat > hello.cpp <<'EOF'
+          int main() { return 0; }
+          EOF
+          "$ROOT/bin/clang++" hello.cpp -o hello
+          ./hello
+          echo "=== Runtime linkage ==="
+          ldd "$ROOT/bin/clang"
+          echo "=== Host compiler baseline ==="
+          clang --version || true
+          ldd --version | head -1
+          echo "RESULT=OFFICIAL_LLVM_CLANG50_VERIFIED_ON_UBUNTU2204"
+      - name: Preserve compiler verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-clang50-host-probe
+          path: |
+            ${{ runner.temp }}/llvm50/llvm50.sha256
+            ${{ runner.temp }}/llvm50/llvm50.tar.xz.sig
+          if-no-files-found: ignore
+          retention-days: 7
