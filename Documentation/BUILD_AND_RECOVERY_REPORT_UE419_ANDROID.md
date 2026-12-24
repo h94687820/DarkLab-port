@@ -1664,3 +1664,18 @@ A new controlled test was queued to download the same single official pack, conf
 - Status at this update: queued.
 
 No bulk download started. No engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 65. First official Epic pack fully verified — 2026-12-24
+
+Run: https://github.com/h94687820/DarkLab-port/actions/runs/51543415021 (job `159297611834`) completed successfully.
+- Official release asset `Commit.gitdeps.xml` downloaded through GitHub's authenticated release-assets API.
+- Exact pack URL derived from Epic's own `Program.cs`.
+- Downloaded compressed size: 523,058 bytes; manifest expected: 523,058 bytes.
+- Gzip decompressed stream size: 2,097,146 bytes.
+- SHA-1 of decompressed stream: `00024e0f6f3c194f41fd9d5c3afa1aaa548be42b`, exactly matching the official manifest and Epic's verification implementation.
+- Result: `OFFICIAL_PACK_DECOMPRESSED_HASH_VERIFIED`.
+
+This proves the official release attachment, CDN URL construction, pack download, gzip decoding, and integrity verification work for one real pack. It does not yet prove all packs are accessible or that the entire engine dependency set fits in the runner. Next step is a read-only inventory of the official release manifest's Linux + Android required pack set and exact total compressed size before bulk download.
+
+No bulk dependency acquisition started; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
