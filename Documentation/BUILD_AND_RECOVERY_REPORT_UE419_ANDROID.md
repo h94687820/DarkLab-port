@@ -1334,3 +1334,22 @@ Corrective change:
 - Diagnostic run queued: https://github.com/h94687820/DarkLab-port/actions/runs/51541639316.
 
 Awaiting result. This probe is only for reading the Epic source implementation and checking documented URL configuration; it does not retry dependency downloads or alter the engine source. No dependency payloads acquired, no build or APK test, no paid service; `master` unchanged.
+
+
+## 49. Authenticated Epic source inspection succeeded; BaseUrl is manifest-driven — 2026-12-24
+
+Run: https://github.com/h94687820/DarkLab-port/actions/runs/51541639316
+Job: `159291743179` — completed successfully.
+
+Verified:
+- The corrected Basic-auth header works; the runner cloned the private Epic `4.19.0-release` source at peeled commit `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`.
+- The same probe independently reconfirmed that the CDN object still returns HTTP 403 and the S3 XML body `AccessDenied` via CloudFront.
+- `Engine/Build/Commit.gitdeps.xml` declares `BaseUrl="http://cdn.unrealengine.com/dependencies"`.
+- `Engine/Source/Programs/GitDependencies/Program.cs` constructs each pack URL at line 912 from `RequiredPack.Manifest.BaseUrl`, `RemotePath`, and `Hash`.
+- The source grep did not yet establish whether the manifest BaseUrl can be overridden by a supported command-line argument, environment variable, or alternate official configuration. Do not assume such an override exists.
+
+Next diagnostic:
+- Inspect the argument parser, manifest loading, and dependency manifest classes for any documented/supported BaseUrl override or alternate host mechanism.
+- If no supported override exists, do not patch URLs to an unverified mirror. Identify an Epic-supported route or ask for a sanctioned dependency archive/access method.
+
+No dependency packs downloaded; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged.
