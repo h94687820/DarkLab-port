@@ -534,3 +534,39 @@ It does **not** yet prove a complete Unreal Engine 4.19 Android build. Remaining
 For future game packaging projects, prefer downloading large official SDK/NDK archives directly inside a temporary CI runner, verifying the published checksum, extracting and validating required paths, and avoiding transfer through chat or manual upload. Preserve exact package URL, byte size, checksum, runner image, validation paths, and workflow run link in the project report.
 
 No game source, project configuration, `master`, or PR #1 was changed by this validation.
+
+
+## 20. Android SDK API 26 preflight workflow added — 2026-12-24
+
+The project configuration on `fix/path-a-android-safety` was inspected directly:
+- `SDKAPILevel=android-26`
+- `NDKAPILevel=android-21`
+- `MinSDKVersion=21`
+- `TargetSDKVersion=26`
+- ARMv7 and ARM64 enabled.
+
+A dedicated GitHub Actions workflow was added:
+`.github/workflows/ue419-android-sdk-api26-check.yml`
+
+Commit:
+`16d1aa7cc513ef3accfd000631ff0ceb7d8de501`
+
+The workflow uses Ubuntu 22.04 and:
+1. Checks for at least 10 GiB free disk.
+2. Downloads Google's official Android command-line tools archive.
+3. Verifies the published SHA-256:
+   `4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583`.
+4. Uses Google's `sdkmanager` to check availability and install:
+   - `platforms;android-26`
+   - `build-tools;26.0.2`
+   - `platform-tools`
+5. Verifies `android.jar`, `aapt`, `zipalign`, and `adb`.
+
+Official source references:
+- Android SDK command-line tools: https://developer.android.com/tools
+- Android SDK Manager: https://developer.android.com/tools/sdkmanager
+- Official Android Studio download page (command-line tools archive and SHA-256): https://developer.android.com/studio
+
+This workflow is a package-availability and layout preflight only. It does not modify project files, install SDK components persistently, or build Unreal Engine. Its execution result must be checked before declaring API 26 ready.
+
+Java 8 remains a separate compatibility item; the SDK command-line tool runs under the runner's currently provisioned Java runtime for this isolated package test.
