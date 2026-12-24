@@ -2618,3 +2618,15 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Patched `.github/workflows/ue419-darklab-android-build.yml` to search the entire workspace for APK files after a successful Gradle retry, print a discovery inventory, and only fail if no APK exists. Package name, zipalign, and native library checks remain mandatory.
 - The full Android compile checkpoint artifact from run 51624485354 was successfully uploaded (ID 17785547198, 10,042,219,359 bytes). The Gradle checkpoint was also uploaded (ID 17786660101, 2,387,085,603 bytes). These preserve the previous work.
 - The source workflow change is committed to `ci/free-runner-preflight`; a new run must confirm the corrected end-to-end step. This fix addresses the observed false failure after successful Gradle retry; it does not yet establish Cook/Stage success or a playable full-content APK.
+
+
+## 120. منع إعادة Compile تلقائياً والتحول إلى الاستعادة من Checkpoint
+
+- في 2026-12-24 تم التحقق من تشغيل Actions رقم [51629940232](https://github.com/h94687820/DarkLab-port/actions/runs/51629940232).
+- التشغيل بدأ من Workflow البناء الكامل، وكانت خطوة `Compile DarkLab Android Development target` في حالة `in_progress`، رغم وجود Checkpoint سابق.
+- السبب: تعديل Workflow البناء نفسه كان ضمن مسارات `push`، لذلك أدى كل تعديل عليه إلى تشغيل البناء الكامل تلقائياً.
+- تم تعديل `.github/workflows/ue419-darklab-android-build.yml` في commit `15ab8cec636a8af7e958471eb3e53bcc97720515` لإزالة trigger التلقائي `push` والإبقاء على `workflow_dispatch` فقط. هذا يمنع التعديلات المستقبلية من إطلاق Compile طويل دون قصد.
+- نقطة الحفظ السابقة ما زالت هي المصدر المعتمد للاستئناف: run `51624485354`، artifact `darklab-android-compile-checkpoint` (10,042,219,359 bytes) وartifact `darklab-android-gradle-checkpoint` (2,387,085,603 bytes).
+- Workflow الاستعادة/التغليف المنفصل هو `.github/workflows/ue419-darklab-android-package-checkpoint.yml`، ويجب أن يستعيد الـ artifacts من run `51624485354` دون استدعاء Build.sh أو إعادة Compile.
+- لا يملك اتصال GitHub المتاح إجراء Cancel workflow run؛ لذلك لم يتم تأكيد إيقاف التشغيل الجاري `51629940232` من طرف المساعد. يمكن إلغاؤه يدوياً من صفحة التشغيل.
+- لا يعني نجاح استعادة checkpoint أو Gradle packaging أن اللعبة الكاملة جاهزة؛ يجب لاحقاً إكمال Cook/Stage والتحقق من وجود محتوى اللعبة (.pak/.obb) قبل تسليم APK قابل للعب.
