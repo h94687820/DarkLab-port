@@ -2439,3 +2439,31 @@ Next checks:
 - Verify the Google Maven AAR probe succeeds.
 - Confirm Gradle resolves this and any further Google artifacts; fix only the next evidence-backed repository gap.
 - Require `DARKLAB_ANDROID_APK_ASSEMBLED_AND_VALIDATED` and the APK artifact upload before reporting APK success.
+
+
+## 107. Persistent Android Gradle packaging checkpoint and explicit NDK binding — 2026-12-24
+
+Latest failed Android run:
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51591431303
+- Job: 159457491987
+- The Android C++ target completed for ARMv7 and ARM64 and reached Gradle packaging.
+- The Google Maven Play Services AAR probe passed. The failure occurred later while Gradle configured `:app`.
+
+Exact exception from the retained stack trace:
+`java.lang.NullPointerException` in `com.android.build.gradle.internal.ndk.DefaultNdkInfo.findTargetPlatformVersionOrLower`, followed by `findLatestPlatformVersion`, `NdkHandler.getPlatformVersion`, and `NdkHandler.getSupportedAbis`. This narrows the failure to Android Gradle Plugin 2.2.2 discovering NDK platforms. It is not a DarkLab C++ compilation error. The log alone does not prove whether the generated `local.properties` omitted or misdirected `ndk.dir`; the next build will explicitly write and verify both `sdk.dir` and `ndk.dir` before invoking Gradle.
+
+Persistent checkpoint design:
+- New manual workflow: `.github/workflows/ue419-darklab-android-package-checkpoint.yml`.
+- It accepts the run ID of a full Android build that uploaded `darklab-android-gradle-checkpoint`.
+- It downloads the generated Gradle project, including staged native libraries, restores only the required NDK r12b, Android SDK API 26 / Build Tools 26.0.2, and JDK 8, rewrites runner-specific SDK/NDK paths, and runs `:app:assembleDebug`.
+- It validates package ID `com.darklab.port`, zip alignment, and ARMv7/ARM64 `libUE4.so` entries before uploading the APK.
+- This workflow was added in commit `2081220226491839bc43c314ceb9368ca57e63b7`; it is manual and does not start a build until a checkpoint run ID is supplied.
+
+The main Android build workflow is being updated to:
+1. Explicitly bind `sdk.dir` and `ndk.dir` to the verified toolchain paths before its same-run Gradle retry.
+2. Save the entire generated `Intermediate/Android/APK/gradle` tree as a 14-day artifact even if Gradle fails, provided the wrapper exists.
+3. Include staged `.so` libraries and checkpoint metadata in that artifact.
+
+Expected recovery behavior: once a run uploads the checkpoint artifact, a subsequent Gradle-only failure can be retried with the package-checkpoint workflow without restoring UE source, downloading the multi-gigabyte dependency set, or recompiling the game. The checkpoint artifact is separate from diagnostics and must be verified to contain the Gradle wrapper, app project, and staged native libraries before relying on it.
+
+No APK is claimed yet. No device test has occurred. `master` remains unchanged, PR #1 remains unmerged, Path B has not started, and no paid service was used.
