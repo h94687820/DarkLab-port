@@ -252,9 +252,20 @@ jobs:
           echo "=== Android shared libraries found anywhere in restored workspace ==="
           find "$GITHUB_WORKSPACE" -type f -name '*.so' -size +0c -printf '%p %s bytes\\n' | sort | tee "$RUNNER_TEMP/restored-so-inventory.txt"
           echo "=== Required engine/project paths ==="
-          for f in "$GITHUB_WORKSPACE/DarkLab.uproject" "$RUNNER_TEMP/ue419/Engine/Build/BatchFiles/RunUAT.sh" "$RUNNER_TEMP/ue419/Engine/Build/BatchFiles/Linux/Build.sh"; do
-            if [ -f "$f" ]; then echo "FOUND_FILE=$f"; else echo "MISSING_FILE=$f"; exit 1; fi
-          done
+          test -f "$GITHUB_WORKSPACE/DarkLab.uproject"
+          echo "FOUND_FILE=$GITHUB_WORKSPACE/DarkLab.uproject"
+          echo "=== Resolve actual UE source root instead of assuming its checkout path ==="
+          UAT_CANDIDATES="$(find "$RUNNER_TEMP/ue419" -type f -path '*/Build/BatchFiles/RunUAT.sh' -print)"
+          printf '%s\\n' "$UAT_CANDIDATES"
+          UAT_COUNT="$(printf '%s\\n' "$UAT_CANDIDATES" | grep -c . || true)"
+          test "$UAT_COUNT" -eq 1
+          UAT_SCRIPT="$(printf '%s\\n' "$UAT_CANDIDATES" | head -n1)"
+          UE_ROOT="${UAT_SCRIPT%/Build/BatchFiles/RunUAT.sh}"
+          echo "RESOLVED_UE_ROOT=$UE_ROOT"
+          test -s "$UAT_SCRIPT"
+          test -f "$UE_ROOT/Build/BatchFiles/Linux/Build.sh"
+          echo "FOUND_UAT_SCRIPT=$UAT_SCRIPT"
+          echo "FOUND_BUILD_SCRIPT=$UE_ROOT/Build/BatchFiles/Linux/Build.sh"
           echo "=== Android binary directory check ==="
           if [ -d "$GITHUB_WORKSPACE/Binaries/Android" ]; then
             SO_COUNT="$(find "$GITHUB_WORKSPACE/Binaries/Android" -type f -name '*.so' -size +0c | wc -l)"
