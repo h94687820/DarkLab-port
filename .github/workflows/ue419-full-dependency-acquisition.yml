@@ -1,0 +1,96 @@
+name: UE 4.19 full official Linux and Android dependency acquisition
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-full-dependency-acquisition.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  acquire:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout official UE 4.19 source and acquire complete selected dependencies
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        shell: bash
+        run: |
+          set +x
+          set -euo pipefail
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w0)"
+          mkdir -p "$RUNNER_TEMP/ue419"
+          cd "$RUNNER_TEMP/ue419"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+
+          echo "=== Install and verify official Android NDK r12b ==="
+          curl -fLsS --retry 3 https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip -o "$RUNNER_TEMP/ndk.zip"
+          echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  $RUNNER_TEMP/ndk.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
+          test -d "$NDKROOT"
+          unset UE_SOURCE_TOKEN
+
+          echo "=== Install GitDependencies build prerequisites ==="
+          sudo apt-get update
+          sudo apt-get install -y mono-devel mono-xbuild
+          PROJECT="$(find Engine/Source/Programs/GitDependencies -maxdepth 3 -name '*.csproj' -print -quit)"
+          test -n "$PROJECT"
+          xbuild "$PROJECT" /verbosity:minimal /p:Configuration=Development
+          EXE="$(find Engine/Source/Programs/GitDependencies -type f -iname 'GitDependencies.exe' -print -quit)"
+          test -n "$EXE"
+
+          echo "=== Replace source manifest with Epic's official 4.19.0-release attachment ==="
+          curl -fsSL -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.19.0-release" -o "$RUNNER_TEMP/release.json"
+          ASSET_ID="$(python3 -c "import json; d=json.load(open('$RUNNER_TEMP/release.json')); print(next(x['id'] for x in d['assets'] if x['name']=='Commit.gitdeps.xml'))")"
+          curl -fLsS -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/octet-stream" "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" -o Engine/Build/Commit.gitdeps.xml
+          unset UE_SOURCE_TOKEN
+
+          echo "=== Preflight disk capacity ==="
+          df -h "$RUNNER_TEMP" | tee "$RUNNER_TEMP/disk-before.txt"
+          AVAILABLE_KB="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          test "$AVAILABLE_KB" -gt 35000000
+
+          echo "=== Download all selected Linux + Android dependencies ==="
+          set +e
+          mono "$EXE" --root="$PWD" 2>&1 | tee "$RUNNER_TEMP/gitdeps-acquisition.log"
+          ACQUIRE_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$ACQUIRE_STATUS" -ne 0 ]; then
+            echo "RESULT=FULL_OFFICIAL_DEPENDENCY_ACQUISITION_FAILED"
+            exit "$ACQUIRE_STATUS"
+          fi
+
+          echo "=== Re-run dry-run to prove no selected dependency is missing ==="
+          set +e
+          mono "$EXE" --root="$PWD" --dry-run 2>&1 | tee "$RUNNER_TEMP/gitdeps-postcheck.log"
+          POST_STATUS=${PIPESTATUS[0]}
+          set -e
+          test "$POST_STATUS" -eq 0
+          REMAINING="$(grep -c '^Add ' "$RUNNER_TEMP/gitdeps-postcheck.log" || true)"
+          echo "REMAINING_MISSING_PATHS=$REMAINING"
+          test "$REMAINING" -eq 0
+
+          echo "RESULT=ALL_SELECTED_LINUX_ANDROID_DEPENDENCIES_ACQUIRED_AND_VERIFIED"
+          df -h "$RUNNER_TEMP" | tee "$RUNNER_TEMP/disk-after.txt"
+      - name: Preserve acquisition diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-full-dependency-acquisition-logs
+          path: |
+            ${{ runner.temp }}/gitdeps-acquisition.log
+            ${{ runner.temp }}/gitdeps-postcheck.log
+            ${{ runner.temp }}/disk-before.txt
+            ${{ runner.temp }}/disk-after.txt
+          if-no-files-found: ignore
+          retention-days: 7
