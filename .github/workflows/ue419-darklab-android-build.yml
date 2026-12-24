@@ -1,11 +1,8 @@
 name: UE 4.19 DarkLab Android target compile
 
+# Deliberately manual-only: do not launch another 25-30 minute compile on every workflow edit.
+# Use the package-checkpoint workflow to resume from saved Android compile artifacts.
 on:
-  push:
-    branches:
-      - ci/free-runner-preflight
-    paths:
-      - .github/workflows/ue419-darklab-android-build.yml
   workflow_dispatch:
 
 permissions:
