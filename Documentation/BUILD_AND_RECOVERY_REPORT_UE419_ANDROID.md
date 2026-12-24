@@ -2193,3 +2193,21 @@ Commit الإصلاح: f2b657378bf87876175faaa3c404f1dd33c25e8f
 
 Workflow fix commit: 5e9edec173c3272182ad3c63ee34661188f192ab
 الحالة: الإصلاح محفوظ على `ci/free-runner-preflight`، بانتظار تشغيل جديد. لا يوجد APK أو نتيجة C++ build ناجحة حتى الآن.
+
+
+## 96. Linux build reaches UHT; modern glibc SIGSTKSZ incompatibility — 2026-12-24
+
+Run [51560016011](https://github.com/h94687820/DarkLab-port/actions/runs/51560016011), job `159352634992`:
+- The corrected checkout order worked; source checkout completed and the temporary `sys/sysctl.h` patch was applied.
+- Official Linux + Android dependency acquisition completed: 29,915/29,915 paths, 6,255.1 MiB; postcheck `REMAINING_MISSING_PATHS=0`.
+- LLVM Clang/LLD 5.0.0 verified.
+- `Build.sh DarkLab Linux Development` started and UBT started compiling UnrealHeaderTool (UHT).
+- New compile failure in `Runtime/Core/Public/Linux/LinuxPlatformRunnableThread.h:31`:
+  `CrashHandlerStackSize = SIGSTKSZ + 192 * 1024`.
+  On Ubuntu 22.04/glibc, `SIGSTKSZ` expands to `sysconf(_SC_SIGSTKSZ)`, which is not an integral constant expression; Clang 5 rejects it in this enum/constant context.
+- This is an engine compatibility issue, not a DarkLab project source error. No game target executable was produced.
+
+Temporary runner-only correction added to the workflow: replace this legacy compile-time stack-size expression with a fixed 8192-byte base plus the existing 192 KiB reserve, and assert the replacement before continuing. This preserves the existing additional reserve while avoiding glibc's runtime `sysconf` macro in a constant expression. This is not a committed change to Epic source or the game project.
+
+Workflow patch commit: 46f6fa15996a528f66b3dd60218592a459fc694f
+Status: queued/running new verification; Android packaging remains blocked until the Linux C++ smoke test succeeds.
