@@ -2476,3 +2476,25 @@ Implementation commit and active verification:
 - At report update time, the run was active during project checkout/LFS restoration. Checkpoint preparation and upload had not run yet.
 - The workflow YAML was accepted by GitHub Actions and the Android job started. Final checkpoint availability and contents remain unverified until the run reaches the checkpoint-upload step.
 - If the full build fails after the checkpoint is uploaded, launch the package-only workflow on branch `ci/free-runner-preflight` and supply this run ID. The package-only workflow is manual because no workflow-dispatch action is available through the connected GitHub interface.
+
+
+## 108. First persistent checkpoint successfully created and package-only resume launched — 2026-12-24
+
+Full Android build attempt:
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51599150384
+- Conclusion: failure during the combined compile/package step.
+- Crucially, the subsequent `Prepare persistent Gradle packaging checkpoint` and `Upload persistent Gradle packaging checkpoint` steps both completed successfully.
+- Artifact: `darklab-android-gradle-checkpoint`
+- Artifact ID: `17775770198`
+- Size: 1,965,227,063 bytes (about 1.83 GiB); retained through 2027-01-07.
+- This is a real checkpoint artifact, not only a diagnostics archive. It was uploaded from `Intermediate/Android/APK/gradle/`. Its internal contents will be validated by the package-only workflow before Gradle is run.
+
+To start resuming without a second full UE build, the package-only workflow was updated to run automatically when its workflow file is pushed to `ci/free-runner-preflight`, using the saved run ID `51599150384`. The workflow remains manually dispatchable for later checkpoint runs.
+
+Package-only run:
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51603492933
+- Run ID: `51603492933`
+- Job ID: `159497785816`
+- At report update time it was queued; artifact download and checkpoint validation had not yet been confirmed.
+
+The full build failure is therefore recoverable from the saved packaging stage. No APK success is claimed until the package-only workflow validates and uploads it. No device test has occurred. `master` remains unchanged; PR #1 remains unmerged; Path B has not started.
