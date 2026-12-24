@@ -1185,3 +1185,9 @@ Corrected the parser to match the literal `Add ` prefix in commit `063b594f05b56
 ### Section 42 follow-up — parser line serialization defect
 
 The first parser correction was serialized with a truncated Python line, so GitHub rejected the workflow before creating a job (`51539223161`, no jobs). Replaced the entire parser line rather than applying a substring replacement in commit `9d2fefc731b1f77268a2f73f816cba9b6661b510`. The corrected line is anchored to the literal `Add ` prefix. Awaiting the next run; no dependency payload downloads have occurred.
+
+### Section 42 follow-up — root cause of repeated pre-run failures
+
+The latest failed workflow was inspected directly. The parser line itself was valid, but stale duplicated Python code remained appended after the workflow's final shell commands (outside the `run: |` block). This made the YAML invalid, so GitHub created no inventory job. The associated Free Runner check was cancelled and is not the inventory result.
+
+Removed the duplicated trailing block and retained the complete workflow through its final result marker in commit `1876c734451881b31dfb5f9112d1d0b30d6d5b3c`. This is a structural YAML repair; the next run must still prove the inventory parser returns a nonzero path count and maps all required manifest records. No Epic dependency payloads were downloaded.
