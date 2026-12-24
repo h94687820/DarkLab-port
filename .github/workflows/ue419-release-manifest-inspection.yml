@@ -35,11 +35,13 @@ jobs:
             "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" \
             -o Commit.gitdeps.release.xml
           AUTH_B64="$(printf '%s' "x-access-token:$UE_SOURCE_TOKEN" | base64 -w0)"
-          git -c "http.extraheader=AUTHORIZATION: basic $AUTH_B64" clone \
-            --depth 1 --filter=blob:none --no-checkout --branch 4.19.0-release \
-            https://github.com/EpicGames/UnrealEngine.git ue419
+          git init ue419
+          git -C ue419 remote add origin https://github.com/EpicGames/UnrealEngine.git
+          git -C ue419 config http.extraheader "AUTHORIZATION: basic $AUTH_B64"
+          git -C ue419 fetch --depth=1 --filter=blob:none origin 8e4560b8c22b309e73ff0ce90377742c3dfe13cc
+          git -C ue419 show FETCH_HEAD:Engine/Build/Commit.gitdeps.xml > Commit.gitdeps.source.xml
+          git -C ue419 config --unset http.extraheader
           unset AUTH_B64 UE_SOURCE_TOKEN
-          git -C ue419 show HEAD:Engine/Build/Commit.gitdeps.xml > Commit.gitdeps.source.xml
           echo "ASSET_BYTES=$(stat -c%s Commit.gitdeps.release.xml)"
           echo "ASSET_SHA256=$(sha256sum Commit.gitdeps.release.xml | cut -d' ' -f1)"
           echo "SOURCE_SHA256=$(sha256sum Commit.gitdeps.source.xml | cut -d' ' -f1)"
