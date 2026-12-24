@@ -152,7 +152,7 @@ jobs:
             echo "app/build/outputs does not exist"
           fi
           echo "=== APK search across complete workspace ==="
-          find "$GITHUB_WORKSPACE" -type f \\( -iname '*.apk' -o -iname '*.aab' \\) -printf '%p %s bytes\\n' | sort || true
+          find "$GITHUB_WORKSPACE" -type f \( -iname '*.apk' -o -iname '*.aab' \) -printf '%p %s bytes\\n' | sort || true
           APK="$(find "$GITHUB_WORKSPACE" -type f -iname '*.apk' -print -quit)"
           if [ -z "$APK" ]; then
             echo "No APK found in workspace. Inspecting Gradle package task output metadata:"
