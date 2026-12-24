@@ -148,10 +148,24 @@ jobs:
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           mkdir -p "$HOME/.android"
           touch "$HOME/.android/repositories.cfg"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          echo "=== Diagnose Android SDK manager runtime ==="
+          java -version
+          "$SDKMANAGER" --version
+          echo "=== Accept Android SDK licenses (retain diagnostic output) ==="
+          set +e
           set +o pipefail
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses 2>&1 | tee "$RUNNER_TEMP/sdkmanager-licenses.log"
+          PIPE_RESULTS=("${PIPESTATUS[@]}")
           set -o pipefail
-          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --install "platforms;android-26" "build-tools;26.0.2" "platform-tools"
+          set -e
+          SDKMANAGER_STATUS="${PIPE_RESULTS[1]}"
+          echo "SDKMANAGER_LICENSES_EXIT_CODE=$SDKMANAGER_STATUS"
+          if [ "$SDKMANAGER_STATUS" -ne 0 ]; then
+            echo "ERROR: sdkmanager license acceptance failed; see sdkmanager-licenses.log"
+            exit "$SDKMANAGER_STATUS"
+          fi
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-26" "build-tools;26.0.2" "platform-tools"
           test -f "$SDK_ROOT/platforms/android-26/android.jar"
           test -x "$SDK_ROOT/build-tools/26.0.2/aapt"
           test -x "$SDK_ROOT/build-tools/26.0.2/zipalign"
@@ -219,5 +233,6 @@ jobs:
             ${{ runner.temp }}/gitdeps-postcheck.log
             ${{ runner.temp }}/darklab-android-build.log
             ${{ runner.temp }}/android-output.txt
+            ${{ runner.temp }}/sdkmanager-licenses.log
           if-no-files-found: ignore
           retention-days: 7
