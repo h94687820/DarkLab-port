@@ -2693,3 +2693,12 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - النتيجة: السكربت ليس غائباً عن إصدار Epic، والمشكلة تقع بين Git tree ومحتوى worktree بعد checkout. لم يثبت بعد إن كان السبب نوع Git entry (مثل symlink) أو checkout/materialization؛ يلزم فحص mode وblob target قبل اختيار الإصلاح.
 - لم يتم بناء `UE4Editor-Cmd` أو تشغيل Cook/Stage في هذا الفحص، ولم ينتج PAK/OBB أو APK جديد. لم تتم إعادة Compile Android.
 - الخطوة التالية: فحص `git ls-tree` mode و`git cat-file` للمدخل نفسه، ثم استعادة المسار الصحيح أو إصلاح checkout في Workflow Cook. لا نعيد تشغيل Cook الثقيل قبل تثبيت هذا الإصلاح.
+
+
+## 126. تصحيح قراءة سجل UAT وإضافة استعادة موثوقة للسكربت (2026-12-24)
+
+- عند إعادة قراءة سجل التشغيل التشخيصي 51655960438 كاملاً، تبيّن أن الملف Engine/Build/BatchFiles/RunUAT.sh كان موجوداً فعلياً في مجلد العمل، بحجم 3,137 bytes. كما ظهر في Git tree وفي قائمة find. لذلك فإن الاستنتاج في القسم 125 بأن الملف لم يُستعد إلى worktree كان قراءة غير دقيقة للسجل، وتم تصحيحها هنا.
+- يبقى الفشل السابق في Cook run 51652076774 موثقاً كما هو: خطوة التحقق في ذلك التشغيل لم تجد المسار المتوقع. لكن فحص المصدر المستقل لا يثبت أن checkout نفسه يترك الملف مفقوداً؛ يجب تحديد ما إذا كان يختفي في مرحلة لاحقة من تجهيز المحرك أو أن اختلافاً في بيئة التشغيل يفسر النتيجة.
+- أضيف إلى .github/workflows/ue419-darklab-android-cook-checkpoint.yml فحص بعد اكتمال GitDependencies: يطبع Git tree entry وحجم blob، ويتحقق من وجود السكربت، ويستعيده من HEAD إذا كان مفقوداً، ثم يقارن SHA-256 للملف مع blob الأصلي. هذا يجعل فشل هذه المرحلة صريحاً وقابلاً للتشخيص قبل الانتقال إلى SDK أو checkpoint أو بناء UE4Editor-Cmd.
+- Workflow التعديل commit b6343fba89c81aff18d9bf691916c75557ff2562، وبدأ التشغيل 51656537484. عند تسجيل هذا القسم كان التشغيل في حالة queued؛ لم يتم بعد التحقق من نتيجة فحص UAT، ولم يبدأ بناء UE4Editor-Cmd أو Cook، ولا يوجد PAK/OBB جديد.
+- لم تتم إعادة Compile Android، ولم يتغير master، ولم يُدمج PR #1، ولم يبدأ Path B.
