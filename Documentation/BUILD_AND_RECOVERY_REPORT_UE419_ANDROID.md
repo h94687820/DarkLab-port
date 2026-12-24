@@ -2211,3 +2211,8 @@ Temporary runner-only correction added to the workflow: replace this legacy comp
 
 Workflow patch commit: 46f6fa15996a528f66b3dd60218592a459fc694f
 Status: queued/running new verification; Android packaging remains blocked until the Linux C++ smoke test succeeds.
+
+
+### 96-A. Hardened exact source replacement
+
+The SIGSTKSZ patch implementation was hardened in workflow commit `23c38f9cd7592b29db605ff403c2131bf75891dc`: it now uses a Python exact-string replacement, requires exactly one occurrence of the legacy expression, and verifies the fixed expression with fixed-string grep. This avoids ambiguity from shell regular-expression escaping. The engine source is still modified only inside the ephemeral runner.
