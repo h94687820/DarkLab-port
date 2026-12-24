@@ -1,0 +1,31 @@
+name: UE 4.19 Epic CDN Access Diagnostic
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-cdn-access-diagnostic.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cdn:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Probe the exact failed dependency object over HTTP and HTTPS
+        shell: bash
+        run: |
+          set -u
+          OBJECT_PATH="dependencies/2489400-f6cf8f7e3aa44b46b137c223b0724bd6/02f911003167be7b08c3fbf9bdababa124958f48"
+          for scheme in http https; do
+            url="${scheme}://cdn.unrealengine.com/${OBJECT_PATH}"
+            echo "=== ${scheme^^} range GET probe ==="
+            curl --silent --show-error --location --max-time 40 --range 0-0 --output /dev/null --write-out 'HTTP_STATUS=%{http_code}\nFINAL_URL=%{url_effective}\nSIZE_DOWNLOADED=%{size_download}\nREMOTE_IP=%{remote_ip}\n' "$url" || echo "CURL_EXIT=$?"
+          done
+          echo "=== HTTPS CDN root probe ==="
+          curl --silent --show-error --location --max-time 30 --output /dev/null --write-out 'HTTP_STATUS=%{http_code}\nFINAL_URL=%{url_effective}\n' https://cdn.unrealengine.com/ || echo "CURL_EXIT=$?"
+          echo "RESULT=CDN_ACCESS_DIAGNOSTIC_COMPLETE"
