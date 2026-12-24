@@ -1,0 +1,78 @@
+name: UE 4.19 Acquire GitDependencies Payloads
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-gitdeps-acquire.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  acquire:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    steps:
+      - name: Checkout complete UE 4.19 source and acquire declared dependencies
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          test -n "${UE_SOURCE_TOKEN:-}"
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+          mkdir -p "$RUNNER_TEMP/ue419"
+          cd "$RUNNER_TEMP/ue419"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          git sparse-checkout init --cone
+          git sparse-checkout set Engine/Source/Programs/GitDependencies Engine/Source/Programs/DotNETCommon Engine/Build/BatchFiles Engine/Build
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+          git sparse-checkout disable
+          git config --local --unset http.https://github.com/.extraheader
+          echo "=== Initial runner capacity ==="
+          df -h "$RUNNER_TEMP"
+          free -h
+          echo "=== Install and verify official NDK r12b ==="
+          curl -fL --retry 3 https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip -o "$RUNNER_TEMP/android-ndk-r12b.zip"
+          echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  $RUNNER_TEMP/android-ndk-r12b.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/android-ndk-r12b.zip" -d "$RUNNER_TEMP"
+          export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
+          test -x "$NDKROOT/toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-g++"
+          echo "=== Build GitDependencies from UE 4.19 source ==="
+          sudo apt-get update
+          sudo apt-get install -y mono-devel mono-xbuild
+          PROJECT="$(find Engine/Source/Programs/GitDependencies -maxdepth 3 -name '*.csproj' -print -quit)"
+          test -n "$PROJECT"
+          xbuild "$PROJECT" /verbosity:minimal /p:Configuration=Development
+          EXE="$(find Engine/Source/Programs/GitDependencies -type f -iname 'GitDependencies.exe' -print -quit)"
+          test -n "$EXE"
+          echo "=== Acquire Epic GitDependencies payloads (real download) ==="
+          set +e
+          mono "$EXE" --root="$PWD" 2>&1 | tee "$RUNNER_TEMP/gitdeps-acquire.log"
+          DOWNLOAD_STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "GITDEPENDENCIES_EXIT=$DOWNLOAD_STATUS"
+          test "$DOWNLOAD_STATUS" -eq 0
+          echo "=== Verify post-download footprint ==="
+          du -sh .
+          df -h "$RUNNER_TEMP"
+          echo "=== Verify required Android and Linux dependency folders ==="
+          find Engine/Binaries/Android -maxdepth 2 -type f 2>/dev/null | head -40 || true
+          find Engine/Binaries/Linux -maxdepth 2 -type f 2>/dev/null | head -40 || true
+          echo "RESULT=UE419_GITDEPENDENCIES_ACQUISITION_PASS"
+      - name: Preserve acquisition log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-gitdependencies-acquisition-log
+          path: ${{ runner.temp }}/gitdeps-acquire.log
+          if-no-files-found: ignore
+          retention-days: 7
