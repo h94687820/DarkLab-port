@@ -924,3 +924,28 @@ Next investigation:
 Inspect the Epic dependency manifest and Linux SDK/toolchain metadata (including the expected `v11_clang-5.0.0-centos7` toolchain) to determine exactly which host compiler binaries are needed, what GitDependencies downloads, and whether the Android-only packaging route can avoid building a Linux editor target. Do not run GitDependencies or Setup.sh yet.
 
 No engine/project source changes, no third-party dependency downloads, no full build, no APK, and no paid services.
+
+
+## 33. Epic UE 4.19 dependency manifest and Android build-path inspection — 2026-12-24
+
+Successful corrected inspection run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51534987975
+Job ID: `159270021235`
+Result: `success`.
+Epic source tag: `4.19.0-release`, commit `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`.
+
+New verified findings:
+1. `Engine/Build/Commit.gitdeps.xml` exists. Its manifest declares BaseUrl `http://cdn.unrealengine.com/dependencies`; 417 `<File Name=...>` entries were present in the inspected manifest output. The entries include .NET tools, Linux binaries (including UnrealPak and CEF subprocess), Mac binaries, Windows runtime payloads and other platform-specific files. The manifest records hashes but not payload sizes in these entries. Therefore, a full GitDependencies run may fetch a broad cross-platform payload; we must not assume it is small or Android-only.
+2. `Engine/Build/BatchFiles/Linux/GitDependencies.sh` runs `mono Engine/Binaries/DotNET/GitDependencies.exe`. It may retry if Mono crashes. The tool executable itself is part of the dependency/bootstrap path and was not executed in this inspection.
+3. `UpdateDeps.sh` explicitly performs destructive `git clean -xfd` operations over Engine/Binaries, Engine/Source/ThirdParty, Engine/Content, Engine/Extras, Templates and other directories after user confirmation. It was not run. Never run this against the DarkLab project checkout; keep engine dependencies in a separate clean engine checkout.
+4. Linux UBT's `LinuxToolChain` chooses the native Clang/GCC paths when building a Linux target. This is distinct from Android cross-compilation, whose Android UBT path obtains the NDK from `NDKROOT`. The inspected Android UBT source uses NDK legacy sysroot paths and conditionally checks Vulkan headers; the project config currently has Vulkan disabled.
+5. Android AutomationTool source constructs APK output under the project's `Binaries/Android` directory (or staging directory for prebuilt mode). This confirms the packaging layer is AutomationTool-based, but does not yet prove that Linux host binaries or all engine GitDependencies can be skipped.
+6. No dependency payloads were downloaded by this inspection; it checked source/manifests only. The sparse engine source checkout remained small and ephemeral.
+
+Implication:
+There may be a path to avoid building the Linux Editor target and use Android NDK directly for the game's Android target, but we must still establish which prebuilt host tools and third-party payloads are required by UBT, AutomationTool, UnrealPak, shader cooking, and Android packaging. The current 146 GB runner disk with roughly 86 GB free is not enough justification to download an unknown manifest payload blindly.
+
+Next bounded task:
+Inspect the GitDependencies program's filtering/command-line capabilities and trace Android packaging's actual dependencies (UBT, UHT, AutomationTool, UnrealPak, cooker/shader tools). Then estimate a selective dependency plan. Do not execute GitDependencies, Setup.sh, UpdateDeps.sh, compile UE, or download the full manifest yet.
+
+No full engine checkout, no large third-party download, no engine/project compilation, no APK, no device test, no paid resources. Master and PR #1 unchanged.
