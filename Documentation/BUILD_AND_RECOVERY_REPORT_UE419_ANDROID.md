@@ -270,3 +270,40 @@ This workflow inspects the UE 4.19 source tree for bundled AndroidWorks/CodeWork
 Run URL (workflow page):
 https://github.com/h94687820/DarkLab-port/actions/workflows/ue419-codeworks-r12b-package-check.yml
 
+
+
+## 12. CodeWorks package source inspection — completed 2026-12-24
+
+Workflow:
+`.github/workflows/ue419-codeworks-r12b-package-check.yml`
+
+Run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51531393440
+
+Commit:
+`2de332cf5e54410baa054456f9e03366b9492d1f`
+
+Run conclusion: **success**. The authenticated checkout of Epic's `4.19.0-release` source completed and the inspection found:
+
+- Android extras directory: `Engine/Extras/AndroidWorks`
+- Only matching installer/setup metadata file in that directory: `Engine/Extras/AndroidWorks/CodeWorksforAndroid.tps`
+- No CodeWorks installer executable or Android NDK package was found in the inspected `Engine/Extras` tree.
+- The metadata references the NVIDIA CodeWorks Android installer EULA: `https://developer.nvidia.com/codeworks-android`.
+- No installer was executed and no SDK/NDK package was downloaded.
+- Runner resources at the time: about 85 GB free disk and 14 GiB available memory.
+
+This successful run means the source inspection succeeded; it does **not** mean CodeWorks or NDK r12b is installed or that an Android build is ready.
+
+### Follow-up metadata inspection
+
+A second, read-only workflow was committed to the same investigation branch:
+`.github/workflows/ue419-codeworks-metadata.yml`
+
+Commit:
+`f16bef21721eca743c64dc235bd60a12f34eb0f2`
+
+Its purpose is to print the exact contents of `CodeWorksforAndroid.tps` and inventory the AndroidWorks directory. It uses the existing `UE_SOURCE_TOKEN` secret safely and does not install or download anything. The GitHub connector could not directly read the private Epic repository file (API returned 404), so this workflow is the appropriate authenticated route. Its run has not yet been confirmed in this report.
+
+### Next action
+
+Check whether the metadata workflow started and retrieve its logs. Determine the exact installer source URL, package identifier, and version from the TPS metadata. Before downloading anything, verify that the source is official, still reachable, legally accessible to this user, and compatible with the runner. If the metadata only points to a discontinued installer, investigate official archived alternatives rather than using unverified mirrors.
