@@ -38,6 +38,15 @@ jobs:
           GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
           cd Engine
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          echo "=== Apply minimal UE 4.19 compatibility fix for modern glibc ==="
+          LEGACY_HEADER="Engine/Source/Runtime/Core/Public/Linux/LinuxSystemIncludes.h"
+          grep -n 'sys/sysctl.h' "$LEGACY_HEADER"
+          sed -i 's|^[[:space:]]*#include <sys/sysctl.h>|// UE 4.19 compatibility: removed from modern glibc|g' "$LEGACY_HEADER"
+          if grep -q '^[[:space:]]*#include <sys/sysctl.h>' "$LEGACY_HEADER"; then
+            echo "ERROR: legacy sysctl include remains active"
+            exit 1
+          fi
+          echo "RESULT=UE419_SYSCTL_HEADER_COMPATIBILITY_PATCH_APPLIED"
           unset AUTH_HEADER
           GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
           echo "UE_SOURCE_COMMIT=$(git rev-parse HEAD)"
