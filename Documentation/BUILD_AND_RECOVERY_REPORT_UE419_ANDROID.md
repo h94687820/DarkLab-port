@@ -1158,3 +1158,12 @@ Correction:
 - A new run is triggered by this workflow change. Its parsed path/blob/pack counts must be inspected before reporting any dependency size.
 
 Safety unchanged: no actual Epic dependency downloads, no Setup.sh, no UpdateDeps.sh, no --all, no engine/project build, no APK, and no device test. Master and PR #1 remain untouched; no paid services.
+
+### Section 42 follow-up — parser expression repaired
+
+The first timestamp-aware parser edit produced a malformed Python regex line in the workflow, so GitHub Actions rejected that workflow revision before creating a job. This was a workflow-script syntax issue; no dependency operation ran.
+
+Replaced the regex with simpler parsing that removes ANSI formatting and extracts the path after the literal ` Add ` marker. Corrective commit:
+`241f0c68c165fd1be985e4ebde46cd030f36d799`.
+
+A new inventory run should now be triggered. The previous zero totals remain invalid. No Epic dependency payloads were downloaded.
