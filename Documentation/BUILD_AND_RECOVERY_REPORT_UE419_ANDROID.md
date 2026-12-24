@@ -437,3 +437,46 @@ Sources checked:
 - https://developer.nvidia.com/legacy
 
 No package was downloaded or installed. No engine build was started. The next research path should focus on official NVIDIA release-note/documentation references and other legitimate first-party package endpoints, while checking whether RDP access can be requested through NVIDIA's official process.
+
+
+## 18. Official Google NDK r12b archive located and validation workflow added — 2026-12-24
+
+A significant alternative to the NVIDIA CodeWorks installer was verified.
+
+### Official archive evidence
+Google's Android NDK Revision History links the r12b release to the official Android NDK "Unsupported Downloads" archive. The archive provides a direct Google-hosted Linux x86_64 package entry with:
+- Filename: `android-ndk-r12b-linux-x86_64.zip`
+- Official URL: `https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip`
+- Published size: **755,551,010 bytes**
+- Published SHA-1: `170a119bfa0f0ce5dc932405eaa3a7cc61b27694`
+
+This is a first-party Google download endpoint and does not require the NVIDIA RDP-gated CodeWorks installer. Epic's UE 4.19 release notes identify NDK 12b as the Android NDK version for UE 4.19; the UE 4.20 notes further mention CodeWorks 1R6u1 still using NDK 12b.
+
+Official references:
+- Android NDK revision history: https://developer.android.com/ndk/downloads/revision_history
+- Official obsolete NDK package index: https://github.com/android/ndk/wiki/Unsupported-Downloads
+- Google-hosted Linux archive: https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip
+- Epic UE 4.19 release notes: https://www.unrealengine.com/blog/unreal-engine-4-19-released
+- Epic UE 4.20 release notes: https://www.unrealengine.com/blog/unreal-engine-4-20-released
+
+### Validation workflow added
+Workflow:
+`.github/workflows/ue419-ndk-r12b-official-check.yml`
+
+Commit:
+`20ddf2fd0189e828bf96fafc8300f667a170cc98`
+
+The workflow:
+1. Uses a free GitHub-hosted Ubuntu 22.04 runner.
+2. Requires at least 10 GiB free disk before downloading.
+3. Downloads the NDK from Google's official URL.
+4. Verifies the published SHA-1 before extraction.
+5. Extracts the archive to the ephemeral runner and checks the legacy UE 4.19 paths:
+   - GCC 4.9 ARMv7 and ARM64 toolchains
+   - GNU STL 4.9 headers
+   - Android API 21 ARM and ARM64 sysroots
+   - native_app_glue and cpufeatures support directories
+6. Does not alter the project, install anything persistently, or compile the engine/game.
+
+### Status
+The package's official source, expected size, and checksum are verified from Google's published archive index. The actual download, checksum match, and required directory layout have **not yet been validated by Actions**; that is the purpose of the newly added workflow. SDK platform 26, Build Tools compatibility, Java 8, and host Linux compatibility remain separate checks.
