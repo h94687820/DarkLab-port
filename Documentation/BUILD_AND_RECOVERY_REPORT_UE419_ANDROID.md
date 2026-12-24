@@ -2269,3 +2269,20 @@ Workflow correction committed after this run: preserve the SDK Manager license o
 Run diagnostics artifact: [17758788257](https://github.com/h94687820/DarkLab-port/actions/runs/51564842988/artifacts/17758788257) (does not include the suppressed SDK Manager output from this first attempt).
 
 No Android target compile, APK, or device test is claimed. `master` remains unchanged, PR #1 remains unmerged, and Path B has not started.
+
+
+## 100. Android SDK Manager JDK version mismatch — diagnosis and correction — 2026-12-24
+
+Android workflow run [51566045875](https://github.com/h94687820/DarkLab-port/actions/runs/51566045875), job `159372821631`, failed at the Android SDK installation step. The retained log now establishes the exact cause:
+
+- The runner's active Java was Temurin OpenJDK `11.0.33.1`.
+- The downloaded Android command-line tools explicitly reported: `This tool requires JDK 17 or later. Your version was detected as 11.0.33.1.`
+- SDK Manager exited before license acceptance. This is a Java runtime mismatch, not an SDK archive integrity issue, NDK issue, Epic dependency issue, or DarkLab source compilation failure.
+
+All preceding checks passed again: project checkout and 395 LFS assets, UE 4.19 source access, NDK r12b, complete selected Linux + Android dependencies (`29,915/29,915`, `REMAINING_MISSING_PATHS=0`), and LLVM/Clang/LLD 5.0.0.
+
+Correction committed after this failure: insert an explicit Temurin JDK 17 setup step immediately before Android command-line tools installation. Keep the separate existing Temurin JDK 8 setup step after SDK installation, because UE 4.19's legacy Gradle 3.5 Android packaging environment still requires its own JDK8 stage. This separates the modern SDK Manager runtime from the legacy UE build runtime instead of trying to use one Java version for both.
+
+The next run must verify SDK Manager starts under Java 17, accepts licenses, installs API 26 / Build Tools 26.0.2, and then switches to JDK 8 before Gradle and Android target compilation. No Android target compile or APK is claimed from run 51566045875.
+
+Diagnostics artifact: [17760646157](https://github.com/h94687820/DarkLab-port/actions/runs/51566045875/artifacts/17760646157).
