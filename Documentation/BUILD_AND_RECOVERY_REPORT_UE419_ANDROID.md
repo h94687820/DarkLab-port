@@ -1167,3 +1167,9 @@ Replaced the regex with simpler parsing that removes ANSI formatting and extract
 `241f0c68c165fd1be985e4ebde46cd030f36d799`.
 
 A new inventory run should now be triggered. The previous zero totals remain invalid. No Epic dependency payloads were downloaded.
+
+### Section 42 follow-up — clean workflow rewrite
+
+Inspection of the failed workflow file showed stale duplicated Python fragments left behind by the earlier partial text replacement. The job failed before any runner job was created; this was a workflow-file construction error, not an Unreal Engine or GitDependencies failure.
+
+Rewrote the workflow file cleanly in commit `88dcf19544a4bf3ca559f709e1c9976c7b9ba397`. The inventory now parses the raw `tee` output using a simple anchored `Add <path>` expression, which also includes root-level entries such as `.tgitconfig`, then maps paths to manifest File/Blob/Pack records and calculates unique compressed pack bytes. The run is still dry-run only and must not download Epic dependency payloads.
