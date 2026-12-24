@@ -1648,3 +1648,19 @@ Follow-up workflow added to inspect the exact Epic GitDependencies hash-validati
 - Status at report update: queued.
 
 Important progress: the CDN is reachable for the exact official release pack URL, and one complete pack can be downloaded. Remaining issue is understanding the official pack-hash semantics or whether the selected manifest's hash identifies a different representation. No dependency batch downloaded; no engine build, cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 64. Epic pack hash semantics identified; decompressed-stream verification queued — 2026-12-24
+
+Official source inspection succeeded: https://github.com/h94687820/DarkLab-port/actions/runs/51543299777 (job `159297224445`). It establishes the reason the first raw-file SHA-1 comparison was wrong:
+- `Program.cs:1171-1180`: GitDependencies creates a SHA1 hasher and passes a `GZipStream` (decompressed content) into `ExtractFilesFromRawStream`.
+- `Program.cs:1184-1188`: it compares the resulting SHA-1 against the manifest pack hash.
+- Therefore the manifest `Pack.Hash` is the SHA-1 of the decompressed pack stream, not the compressed `.gz` bytes. The compressed file's SHA-1 mismatch was expected and does not establish corruption.
+
+A new controlled test was queued to download the same single official pack, confirm compressed byte count, decompress it as gzip, and compare SHA-1 of the complete decompressed stream against the manifest hash:
+- Workflow: `.github/workflows/ue419-release-manifest-inspection.yml`
+- Commit: `19b0ecd026fcf8dd1557c99339ec5db288f5a4b6`
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51543415021
+- Status at this update: queued.
+
+No bulk download started. No engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
