@@ -800,3 +800,37 @@ At report update time the job had started and was still checking out the project
 A small workflow naming correction was committed after the first run was queued; the queued run uses the earlier otherwise-equivalent workflow revision. This is cosmetic only and does not change the toolchain test commands.
 
 No source code, master branch, or PR #1 was changed. No paid resources were used.
+
+
+## 29. Combined preflight failure diagnosed as an invalid NDK marker check; corrected retry launched — 2026-12-24
+
+First combined run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51533865977
+Job ID: `159266380161`
+Outcome: failure in the final environment/configuration verification step only.
+
+Verified successful steps in that run:
+- Project checkout and Git LFS restoration.
+- Runner/project asset check.
+- Official NDK r12b download and checksum/layout checks.
+- JDK 17 setup for current Android SDK command-line tools.
+- Android SDK API 26 and Build Tools 26.0.2 installation and executable/file checks.
+- JDK 8 setup.
+- Gradle 3.5 successfully launched and reported JVM 1.8.0_514.
+
+Exact failure cause:
+The final step incorrectly required `$NDKROOT/AndroidVersion.txt`. That file was not established as a required marker for the downloaded NDK r12b package; the prior NDK validation had correctly verified the actual legacy compiler and sysroot paths. The shell exited at this unnecessary marker check before reaching the project INI assertions. This was a test-script defect, not evidence of a broken NDK or incompatible toolchain.
+
+Correction:
+Replaced the unsupported marker-file assertion with direct executable checks for the already verified ARMv7 and ARM64 GCC 4.9 compiler paths:
+- `toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-g++`
+- `toolchains/aarch64-linux-android-4.9/prebuilt/linux-x86_64/bin/aarch64-linux-android-g++`
+
+The project configuration checks remain:
+- `SDKAPILevel=android-26`
+- `NDKAPILevel=android-21`
+
+Corrective workflow commit: `a44d66e6eea82a4fc06ff6ad1752f657072f7cb0`.
+A new run was triggered by this workflow update. Its result must be inspected before claiming the combined preflight passed.
+
+No Unreal Engine build, project build, cook, APK, device install, or Path A runtime test has occurred. No master/PR merge or paid resource usage.
