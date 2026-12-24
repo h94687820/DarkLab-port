@@ -119,7 +119,8 @@ jobs:
           test -n "$NDKROOT"
           test -x "$JAVA_HOME/bin/java"
           test -f "$ANDROID_HOME/platforms/android-26/android.jar"
-          test -f "$NDKROOT/AndroidVersion.txt"
+          test -x "$NDKROOT/toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-g++"
+          test -x "$NDKROOT/toolchains/aarch64-linux-android-4.9/prebuilt/linux-x86_64/bin/aarch64-linux-android-g++"
           grep -F 'SDKAPILevel=android-26' Config/DefaultEngine.ini
           grep -F 'NDKAPILevel=android-21' Config/DefaultEngine.ini
           echo "JAVA_HOME=$JAVA_HOME"
