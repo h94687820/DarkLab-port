@@ -1795,3 +1795,28 @@ Correction:
 - A new push-triggered run should validate and execute the inventory. Its output must still be checked for non-zero paths/packs and complete mappings.
 
 No dependency packs downloaded; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 74. Exact official Linux + Android dependency pack accounting passed — 2026-12-24
+
+Workflow run: [51546241889](https://github.com/h94687820/DarkLab-port/actions/runs/51546241889)  
+Job: `159306995708` — success. The corrected workflow validated and executed end-to-end.
+
+The dry-run used the official Epic Games release-attached `Commit.gitdeps.xml` for `4.19.0-release`, with NDK r12b present so Android dependencies were included. No dependency packs were downloaded during this inventory.
+
+Verified accounting:
+- GitDependencies dry-run exit: 0.
+- `Add` paths: 29,915; unique selected paths: 29,915.
+- Missing File records: 0.
+- Unique selected Blobs: 19,872; missing Blob records: 0.
+- Unique selected Packs: 2,781; missing Pack records: 0.
+- Total compressed pack bytes: 6,558,843,320 bytes = 6.108 GiB.
+- Total expanded pack bytes: 19,306,537,704 bytes = 17.981 GiB.
+- Result marker: `OFFICIAL_SELECTED_PACK_ACCOUNTING_PASS`.
+- Runner disk after inventory: 146 GiB total, 65 GiB used, 81 GiB available.
+
+The prior zero-byte result is superseded and remains invalid; this run is the first complete accounting with non-zero counts and zero missing manifest mappings. The estimate is for the selected Linux + Android dependency pack set, not the final APK size or total engine/build workspace.
+
+Next step: perform a controlled real acquisition using the official manifest and verify each pack by the decompressed-stream SHA-1 expected by UE4.19. Although the exact CDN had returned 403 in earlier tests, one representative official pack was previously downloaded successfully and its decompressed hash verified; full acquisition is not yet proven.
+
+No full dependency payload was downloaded in this run; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
