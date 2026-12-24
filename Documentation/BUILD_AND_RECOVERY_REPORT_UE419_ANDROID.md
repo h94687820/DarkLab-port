@@ -2467,3 +2467,12 @@ The main Android build workflow is being updated to:
 Expected recovery behavior: once a run uploads the checkpoint artifact, a subsequent Gradle-only failure can be retried with the package-checkpoint workflow without restoring UE source, downloading the multi-gigabyte dependency set, or recompiling the game. The checkpoint artifact is separate from diagnostics and must be verified to contain the Gradle wrapper, app project, and staged native libraries before relying on it.
 
 No APK is claimed yet. No device test has occurred. `master` remains unchanged, PR #1 remains unmerged, Path B has not started, and no paid service was used.
+
+
+Implementation commit and active verification:
+- Main Android workflow checkpoint/NDK-binding change committed as `8dda5c91daf1b2d201686caefb01706f1517a177`.
+- New full Android run: https://github.com/h94687820/DarkLab-port/actions/runs/51599150384
+- Run ID: `51599150384`; job ID: `159483296172`.
+- At report update time, the run was active during project checkout/LFS restoration. Checkpoint preparation and upload had not run yet.
+- The workflow YAML was accepted by GitHub Actions and the Android job started. Final checkpoint availability and contents remain unverified until the run reaches the checkpoint-upload step.
+- If the full build fails after the checkpoint is uploaded, launch the package-only workflow on branch `ci/free-runner-preflight` and supply this run ID. The package-only workflow is manual because no workflow-dispatch action is available through the connected GitHub interface.
