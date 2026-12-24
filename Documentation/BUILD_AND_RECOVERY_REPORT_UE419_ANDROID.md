@@ -2236,3 +2236,18 @@ Verified log evidence:
 - Remaining runner disk: 54 GiB.
 
 This is the first complete C++ build of the DarkLab game target on Linux. It is not an Android build, APK, cooked content package, or device test. The runner is ephemeral; engine sources/dependencies and the 736 MiB executable are not retained beyond the run. The next stage is to build the Android target and package/cook the project in one workflow job, reacquiring the engine source and dependencies in that job. Do not infer APK readiness from this Linux success.
+
+
+## 98. Android target compile workflow created — 2026-12-24
+
+Created `.github/workflows/ue419-darklab-android-build.yml` in commit `ca92cc843e6666bf7d7b0b3c6627e89793a8736a`.
+
+Workflow design:
+- Checks out the Android-safe project branch `fix/path-a-android-safety` and restores all Git LFS assets; checks for missing files and unresolved LFS pointers.
+- Restores UE 4.19.0-release source, official release dependency manifest, and the selected Linux + Android dependency set within the same ephemeral job.
+- Applies the two previously verified Linux-host compatibility edits only to the temporary UE source tree.
+- Installs checksum-verified NDK r12b, Android SDK API 26 / Build Tools 26.0.2, Temurin JDK 8, Gradle 3.5, and LLVM Clang 5.0 for host UBT.
+- Attempts the actual `Build.sh DarkLab Android Development` target using the project's ARMv7 + ARM64 configuration.
+- Uploads diagnostic logs and target outputs.
+
+This is an Android C++ target compile test only. It does not yet cook maps/assets, run UAT BuildCookRun, produce an APK, or validate installation on a physical device. The runner is ephemeral, so all source/dependency/toolchain restoration is repeated in the same job.
