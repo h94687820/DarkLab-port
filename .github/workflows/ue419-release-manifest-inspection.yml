@@ -73,6 +73,66 @@ jobs:
           set -e
           echo "GITDEPENDENCIES_DRYRUN_EXIT=$STATUS"
           test "$STATUS" -eq 0
+          echo "=== Calculate exact selected pack set and byte totals ==="
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET, re, os
+          root=ET.parse('Engine/Build/Commit.gitdeps.xml').getroot()
+          sections={x.tag:x for x in list(root)}
+          files={x.attrib['Name']:x.attrib['Hash'] for x in sections['Files']}
+          blobs={x.attrib['Hash']:x.attrib for x in sections['Blobs']}
+          packs={x.attrib['Hash']:x.attrib for x in sections['Packs']}
+          log=open(os.path.join(os.environ['RUNNER_TEMP'],'gitdeps-official-dryrun.log'),encoding='utf-8',errors='replace').read()
+          paths=re.findall(r'^Add (.+?)\\s*          echo "=== Inspect official manifest record relationships for exact pack accounting ==="
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root=ET.parse('Engine/Build/Commit.gitdeps.xml').getroot()
+          for section in list(root):
+              print('SECTION',section.tag,'ATTRS',section.attrib,'COUNT',len(list(section)))
+              for item in list(section)[:3]:
+                  print('ITEM',item.tag,'ATTRS',item.attrib,'CHILDREN',[(x.tag,x.attrib,(x.text or '')[:80]) for x in list(item)[:4]])
+          print('ROOT_CHILDREN',[(x.tag,x.attrib) for x in list(root)])
+          PY
+          echo "=== Disk and dry-run summary ==="
+          df -h "$RUNNER_TEMP"
+          grep -Ei 'Add |download|pack|blob|dry.run|files' "$RUNNER_TEMP/gitdeps-official-dryrun.log" | tail -n 120 || true
+          echo "RESULT=OFFICIAL_MANIFEST_LINUX_ANDROID_DRYRUN_PASS"
+      - name: Preserve dry-run log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-official-manifest-linux-android-dryrun
+          path: ${{ runner.temp }}/gitdeps-official-dryrun.log
+          if-no-files-found: ignore
+          retention-days: 7
+,log,re.M)
+          unique_paths=set(paths)
+          missing_files=sorted(p for p in unique_paths if p not in files)
+          selected_blob_hashes=set()
+          missing_blobs=[]
+          for p in unique_paths:
+              h=files.get(p)
+              if h not in blobs: missing_blobs.append((p,h))
+              else: selected_blob_hashes.add(h)
+          selected_pack_hashes={blobs[h]['PackHash'] for h in selected_blob_hashes}
+          missing_packs=sorted(h for h in selected_pack_hashes if h not in packs)
+          compressed=sum(int(packs[h]['CompressedSize']) for h in selected_pack_hashes if h in packs)
+          expanded=sum(int(packs[h]['Size']) for h in selected_pack_hashes if h in packs)
+          print('DRYRUN_ADD_PATHS',len(paths))
+          print('UNIQUE_SELECTED_PATHS',len(unique_paths))
+          print('MISSING_FILE_RECORDS',len(missing_files))
+          print('UNIQUE_SELECTED_BLOBS',len(selected_blob_hashes))
+          print('MISSING_BLOB_RECORDS',len(missing_blobs))
+          print('UNIQUE_SELECTED_PACKS',len(selected_pack_hashes))
+          print('MISSING_PACK_RECORDS',len(missing_packs))
+          print('SELECTED_PACK_COMPRESSED_BYTES',compressed)
+          print('SELECTED_PACK_COMPRESSED_GIB',round(compressed/1024**3,3))
+          print('SELECTED_PACK_EXPANDED_BYTES',expanded)
+          print('SELECTED_PACK_EXPANDED_GIB',round(expanded/1024**3,3))
+          if missing_files or missing_blobs or missing_packs:
+              print('RESULT=PACK_ACCOUNTING_INCOMPLETE')
+              raise SystemExit(2)
+          print('RESULT=OFFICIAL_SELECTED_PACK_ACCOUNTING_PASS')
+          PY
           echo "=== Inspect official manifest record relationships for exact pack accounting ==="
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
