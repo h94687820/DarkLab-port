@@ -2575,3 +2575,17 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Added a dedicated `RunUAT.sh BuildCookRun` step to `.github/workflows/ue419-darklab-android-build.yml` on branch `ci/free-runner-preflight`, commit `f0818a831d256438f4808dd658bdde5c4ba77965`. It runs Android Development `-build -cook -stage -pak -skippackage`, then requires a non-empty `.pak` or `.obb` payload larger than 1 MiB and uploads `Saved/StagedBuilds/` as artifact `darklab-android-cooked-content`.
 - This is a workflow change only. Cook/stage success, payload existence, payload integration into APK, and device execution remain unverified until the new Actions run completes.
 - Existing APK artifact remains incomplete and must not be treated as a playable build. ARM64 APK also remains outstanding.
+
+
+## 116. Android build retry failure diagnosed; cook checkpoint made failure-resilient (2026-12-24)
+
+- Full Android workflow run: https://github.com/h94687820/DarkLab-port/actions/runs/51609330893 (run 51609330893, job 159517382878).
+- UE 4.19 source/dependency restoration, Android SDK/NDK/JDK setup, and Android native compilation reached the final ARMv7 and ARM64 link steps. The generated Gradle packaging retry failed because the Python writer emitted literal `\\n` text instead of actual line breaks in `Intermediate/Android/APK/gradle/local.properties`. AGP consequently interpreted the SDK path as a combined SDK+NDK path and reported that the SDK directory did not exist.
+- The workflow's original Cook/Stage step was skipped because it only ran after complete success of the native/Gradle build step. Therefore this run did not create or upload cooked game data.
+- Persistent Gradle checkpoint upload did succeed: artifact ID 17779703743, size 1,965,227,063 bytes, download page https://github.com/h94687820/DarkLab-port/actions/runs/51609330893/artifacts/17779703743. This preserves the generated Gradle project and staged native libraries; it does not contain cooked game assets.
+- Corrected the Python writer to use actual newline characters between `sdk.dir` and `ndk.dir`.
+- Changed Cook/Stage to run with an always condition when the engine source and project are present, even if the Gradle packaging retry failed. Added guards so it safely skips only when the engine/project were not restored.
+- Changed cooked-content checkpoint upload to run on failure as well as success, and to preserve both `Saved/StagedBuilds/` and `Saved/Cooked/` plus cook logs/inventory when present. This captures partial Cook output if UAT fails midway, not only a completed payload.
+- Added Cook/Stage diagnostics to the always-run diagnostics artifact.
+- Workflow fix and failure-resilient checkpoint commit: 7c2ce579d7051d7ef13243ed3dc3743a2f80f6ef.
+- The push triggers a fresh workflow run. The corrected Gradle retry, Cook/Stage execution, partial cooked-data upload, and final payload packaging are not yet verified. No complete playable APK or device test is claimed.
