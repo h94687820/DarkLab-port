@@ -2608,3 +2608,13 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - The package-from-checkpoint run 51624491761 failed because its workflow still referenced old run ID 51599150384, where `darklab-android-compile-checkpoint` did not exist. This was a wrong source-run selection, not a corrupt artifact.
 - Updated `.github/workflows/ue419-darklab-android-package-checkpoint.yml` default/source run ID to 51624485354 so subsequent package runs retrieve the new snapshot. The package workflow's restoration path remains to be validated against the 10 GB artifact.
 - In run 51624485354, Cook and stage step reports success, but the cooked-content upload was skipped by its condition; investigate exact output and conditions before claiming cooked assets are saved. Gradle checkpoint upload was still in progress at time of report update.
+
+
+## 119. Fix false failure after successful Android native compile and Gradle retry (2026-12-24)
+
+- Inspection of run 51624485354 logs confirms Android UBT target build spent 1,453.79 seconds and reached the legacy Gradle packaging phase. Initial Gradle attempt failed because generated Gradle project still resolved AGP 2.2.2 only from retired JCenter.
+- The workflow's in-place repository patch worked: retry `./gradlew :app:assembleDebug` completed `BUILD SUCCESSFUL` with exit code 0 in 42.613 seconds.
+- The enclosing Compile step nevertheless returned failure because its APK discovery was restricted to `$GRADLE_ROOT/app/build/outputs`. This path assumption is wrong for this UE4.19 packaging layout; the earlier checkpoint packaging workflow successfully discovered the APK with a workspace-wide search, including `Binaries/Android/DarkLab-armv7-es2.apk`.
+- Patched `.github/workflows/ue419-darklab-android-build.yml` to search the entire workspace for APK files after a successful Gradle retry, print a discovery inventory, and only fail if no APK exists. Package name, zipalign, and native library checks remain mandatory.
+- The full Android compile checkpoint artifact from run 51624485354 was successfully uploaded (ID 17785547198, 10,042,219,359 bytes). The Gradle checkpoint was also uploaded (ID 17786660101, 2,387,085,603 bytes). These preserve the previous work.
+- The source workflow change is committed to `ci/free-runner-preflight`; a new run must confirm the corrected end-to-end step. This fix addresses the observed false failure after successful Gradle retry; it does not yet establish Cook/Stage success or a playable full-content APK.
