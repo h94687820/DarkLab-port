@@ -1,4 +1,4 @@
-name: UE 4.19 official dependency pack metadata inspection
+name: UE 4.19 GitDependencies URL construction inspection
 
 on:
   push:
@@ -11,31 +11,31 @@ permissions:
   contents: read
 
 jobs:
-  inspect-pack:
+  inspect-url-builder:
     runs-on: ubuntu-22.04
     steps:
-      - name: Inspect official release manifest pack schema
+      - name: Inspect exact GitDependencies URL construction at release commit
         env:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.19.0-release" -o release.json
-          ASSET_ID="$(python3 -c "import json; d=json.load(open('release.json')); print(next(x['id'] for x in d['assets'] if x['name']=='Commit.gitdeps.xml'))")"
-          curl -fLsS -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/octet-stream" \
-            "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" -o Commit.gitdeps.xml
-          unset UE_SOURCE_TOKEN
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          root=ET.parse('Commit.gitdeps.xml').getroot()
-          packs=root.find('Packs')
-          print('BASE_URL=',root.attrib.get('BaseUrl'))
-          print('PACK_CONTAINER_ATTRS=',packs.attrib if packs is not None else None)
-          print('PACK_COUNT=',len(packs.findall('Pack')) if packs is not None else 0)
-          for i,p in enumerate(packs.findall('Pack')[:5] if packs is not None else []):
-              print('PACK',i,'ATTRS=',p.attrib,'CHILDREN=',[(c.tag,c.attrib) for c in list(p)[:3]])
-          print('FIRST_PACK_XML:')
-          if packs is not None and len(packs):
-              print(ET.tostring(packs[0],encoding='unicode'))
-          PY
+          AUTH_B64="$(printf '%s' "x-access-token:$UE_SOURCE_TOKEN" | base64 -w0)"
+          git init ue419
+          git -C ue419 remote add origin https://github.com/EpicGames/UnrealEngine.git
+          git -C ue419 config http.extraheader "AUTHORIZATION: basic $AUTH_B64"
+          git -C ue419 fetch --depth=1 --filter=blob:none origin 8e4560b8c22b309e73ff0ce90377742c3dfe13cc
+          unset AUTH_B64 UE_SOURCE_TOKEN
+          echo "GITDEPENDENCIES_SOURCE_PATHS:"
+          git -C ue419 ls-tree -r --name-only FETCH_HEAD | grep -i 'GitDependencies.*Program.cs' || true
+          echo "URL_CONSTRUCTION_MATCHES:"
+          git -C ue419 grep -n -E 'RemotePath|BaseUrl|RequiredPack|CompressedSize' FETCH_HEAD -- '*GitDependencies*' || true
+          PATH_FOUND="$(git -C ue419 ls-tree -r --name-only FETCH_HEAD | grep -i '/GitDependencies/Program.cs$' | head -n1 || true)"
+          if [ -z "$PATH_FOUND" ]; then
+            PATH_FOUND="$(git -C ue419 ls-tree -r --name-only FETCH_HEAD | grep -i 'GitDependencies.*Program.cs' | head -n1 || true)"
+          fi
+          test -n "$PATH_FOUND"
+          echo "PROGRAM_PATH=$PATH_FOUND"
+          git -C ue419 show "FETCH_HEAD:$PATH_FOUND" > Program.cs
+          echo "RELEVANT_PROGRAM_LINES:"
+          grep -n -C 8 -E 'RemotePath|BaseUrl|RequiredPack|CompressedSize' Program.cs | head -n 180
