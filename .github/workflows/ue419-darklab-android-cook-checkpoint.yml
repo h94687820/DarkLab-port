@@ -210,26 +210,47 @@ jobs:
           run-id: ${{ inputs.checkpoint_run_id || '51629940232' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Validate both restored checkpoints and Unreal Automation Tool
+      - name: Diagnose and validate restored checkpoints
         shell: bash
         run: |
           set -euo pipefail
-          test -f "$GITHUB_WORKSPACE/DarkLab.uproject"
-          test -f "$RUNNER_TEMP/ue419/Engine/Build/BatchFiles/RunUAT.sh"
-          test -f "$RUNNER_TEMP/ue419/Engine/Build/BatchFiles/Linux/Build.sh"
-          test -d "$GITHUB_WORKSPACE/Binaries/Android"
-          SO_COUNT="$(find "$GITHUB_WORKSPACE/Binaries/Android" -type f -name '*.so' -size +0c | wc -l)"
-          echo "RESTORED_ANDROID_NATIVE_LIBRARIES=$SO_COUNT"
-          test "$SO_COUNT" -gt 0
+          echo "=== Workspace root after artifact extraction ==="
+          ls -la "$GITHUB_WORKSPACE"
+          echo "=== Compile checkpoint metadata and inventory ==="
+          if [ -f "$GITHUB_WORKSPACE/artifacts/compile-checkpoint/metadata.txt" ]; then
+            cat "$GITHUB_WORKSPACE/artifacts/compile-checkpoint/metadata.txt"
+          else
+            echo "COMPILE_CHECKPOINT_METADATA_NOT_AT_EXPECTED_PATH"
+            find "$GITHUB_WORKSPACE" -maxdepth 5 -type f -name metadata.txt -print
+          fi
+          if [ -f "$GITHUB_WORKSPACE/artifacts/compile-checkpoint/file-inventory.txt" ]; then
+            sed -n '1,100p' "$GITHUB_WORKSPACE/artifacts/compile-checkpoint/file-inventory.txt"
+          fi
+          echo "=== Android shared libraries found anywhere in restored workspace ==="
+          find "$GITHUB_WORKSPACE" -type f -name '*.so' -size +0c -printf '%p %s bytes\\n' | sort | tee "$RUNNER_TEMP/restored-so-inventory.txt"
+          echo "=== Required engine/project paths ==="
+          for f in "$GITHUB_WORKSPACE/DarkLab.uproject" "$RUNNER_TEMP/ue419/Engine/Build/BatchFiles/RunUAT.sh" "$RUNNER_TEMP/ue419/Engine/Build/BatchFiles/Linux/Build.sh"; do
+            if [ -f "$f" ]; then echo "FOUND_FILE=$f"; else echo "MISSING_FILE=$f"; exit 1; fi
+          done
+          echo "=== Android binary directory check ==="
+          if [ -d "$GITHUB_WORKSPACE/Binaries/Android" ]; then
+            SO_COUNT="$(find "$GITHUB_WORKSPACE/Binaries/Android" -type f -name '*.so' -size +0c | wc -l)"
+            echo "RESTORED_ANDROID_NATIVE_LIBRARIES=$SO_COUNT"
+            test "$SO_COUNT" -gt 0
+          else
+            echo "MISSING_DIRECTORY=$GITHUB_WORKSPACE/Binaries/Android"
+            echo "ANDROID_SO_SEARCH_RESULTS:"
+            find "$GITHUB_WORKSPACE" -type f -name '*.so' -size +0c -printf '%h\\n' | sort -u
+            exit 1
+          fi
           GRADLE_ROOT="$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle"
-          test -f "$GRADLE_ROOT/gradlew"
-          test -f "$GRADLE_ROOT/build.gradle"
+          for f in "$GRADLE_ROOT/gradlew" "$GRADLE_ROOT/build.gradle"; do
+            if [ -f "$f" ]; then echo "FOUND_FILE=$f"; else echo "MISSING_FILE=$f"; exit 1; fi
+          done
           test -d "$GRADLE_ROOT/app"
           GRADLE_SO_COUNT="$(find "$GRADLE_ROOT" -type f -name '*.so' -size +0c | wc -l)"
           echo "RESTORED_GRADLE_NATIVE_LIBRARIES=$GRADLE_SO_COUNT"
           test "$GRADLE_SO_COUNT" -gt 0
-          echo "=== Saved checkpoint metadata ==="
-          find "$GITHUB_WORKSPACE/artifacts/compile-checkpoint" -maxdepth 2 -type f -print 2>/dev/null || true
           echo "RESULT=ANDROID_COMPILE_AND_GRADLE_CHECKPOINTS_RESTORED_AND_VALIDATED"
 
       - name: Build only the Linux UE4Editor-Cmd host required for cooking
