@@ -87,6 +87,43 @@ jobs:
           echo "HOST_REFERENCE_MATCH_COUNT=$(wc -l < "$RUNNER_TEMP/ue419-linux-host-refs.txt")"
           sed -n '1,1400p' "$RUNNER_TEMP/ue419-linux-host-refs.txt"
 
+          echo "=== Actual compiler and Mono versions ==="
+          clang --version || true
+          clang++ --version || true
+          gcc --version | head -2 || true
+          mono --version | head -5 || true
+          for tool in xbuild msbuild resgen resgen2 lld ld.lld; do
+            printf '%-12s' "$tool"
+            command -v "$tool" || true
+          done
+
+          echo "=== Ubuntu package availability for UE 4.19 setup defaults ==="
+          apt-cache policy clang-5.0 lld-5.0 mono-xbuild mono-devel build-essential
+          apt-cache search '^clang-5.0$|^lld-5.0$|^mono-xbuild
+          echo "=== Engine version and target platform metadata ==="
+          find Engine -maxdepth 5 -type f \( -iname '*Build.version' -o -iname '*ToolChain*.cs' -o -iname '*Linux*.xml' -o -iname '*Linux*.ini' \) -print | head -300
+
+          echo "=== Checkout footprint and cleanup ==="
+          du -sh .
+          df -h /
+          git config --local --unset http.https://github.com/.extraheader || true
+          echo "RESULT=UE419_LINUX_HOST_REQUIREMENTS_INSPECTION_COMPLETE"
+
+# Trigger inspection after initial workflow commit.
+
+
+          echo "=== Git dependency and third-party update scripts ==="
+          for f in \
+            Engine/Build/BatchFiles/Linux/GitDependencies.sh \
+            Engine/Build/BatchFiles/Linux/UpdateDeps.sh \
+            Engine/Build/BatchFiles/Linux/README.md \
+            Engine/Build/BatchFiles/Linux/dpkg-query.tps; do
+            if [ -f "$f" ]; then
+              echo "--- $f ---"
+              sed -n '1,300p' "$f"
+            fi
+          done
+
           echo "=== Bundled Linux toolchain/dependency directories ==="
           find Engine/Source/ThirdParty/Linux -maxdepth 4 -type d 2>/dev/null | sort | head -500
           echo "=== Engine version and target platform metadata ==="
