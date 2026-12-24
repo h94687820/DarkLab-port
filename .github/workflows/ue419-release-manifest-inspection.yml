@@ -1,4 +1,4 @@
-name: UE 4.19 official dependency manifest inspection
+name: UE 4.19 official dependency manifest inspection (run)
 
 on:
   push:
