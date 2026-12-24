@@ -1782,3 +1782,16 @@ Current state:
 - No bulk dependency pack downloaded.
 
 Do not proceed to bulk acquisition until a valid workflow run reports non-zero selected paths and packs, zero missing File/Blob/Pack mappings, and exact compressed/expanded byte totals. No engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 73. Root cause of workflow validation failures found and corrected — 2026-12-24
+
+Inspection of the actual workflow file showed why the recent Actions runs failed before creating a job: an earlier string-replacement edit had left a duplicated fragment of the Python accounting block appended after the valid YAML workflow (after the artifact-upload step). This made the workflow file invalid. The Python regex line itself was valid in the current file; the trailing duplicate YAML/source fragment was the validation blocker.
+
+Correction:
+- Removed the entire duplicated trailing fragment.
+- Preserved the single intended dry-run accounting script and artifact step.
+- The corrected workflow is now committed as `c14e52003d95a801e3c7f9e7af5a3f3e6a467505`.
+- A new push-triggered run should validate and execute the inventory. Its output must still be checked for non-zero paths/packs and complete mappings.
+
+No dependency packs downloaded; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
