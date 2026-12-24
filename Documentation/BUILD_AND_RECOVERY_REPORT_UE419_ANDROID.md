@@ -834,3 +834,32 @@ Corrective workflow commit: `a44d66e6eea82a4fc06ff6ad1752f657072f7cb0`.
 A new run was triggered by this workflow update. Its result must be inspected before claiming the combined preflight passed.
 
 No Unreal Engine build, project build, cook, APK, device install, or Path A runtime test has occurred. No master/PR merge or paid resource usage.
+
+
+## 30. Combined UE 4.19 Android toolchain preflight passed — 2026-12-24
+
+Corrected run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51534146444
+Job ID: `159267283486`
+Workflow commit under test: `a44d66e6eea82a4fc06ff6ad1752f657072f7cb0`
+Conclusion: `success`; all 10 main job steps passed.
+
+Verified together in one Ubuntu 22.04.5 hosted runner:
+- DarkLab project checkout and Git LFS assets present: `PROJECT_LFS_FILES_PRESENT=PASS`.
+- Official NDK r12b legacy ARMv7 and ARM64 GCC 4.9 compiler paths executable: `NDK_R12B_LAYOUT=PASS`.
+- Android SDK Platform API 26 and Build Tools 26.0.2 installed and checked: `ANDROID_SDK_API26=PASS`, `ANDROID_BUILD_TOOLS_26_0_2=PASS`.
+- Temurin JDK 8 selected for legacy Gradle.
+- Gradle 3.5 successfully executed on JDK 8: `GRADLE_3_5_ON_JDK8=PASS`.
+- Project Android configuration matched exactly: `SDKAPILevel=android-26`, `NDKAPILevel=android-21`.
+- Final marker: `COMBINED_UE419_ANDROID_TOOLCHAIN_PREFLIGHT=PASS`.
+
+Interpretation:
+The core legacy Android SDK/NDK/JDK/Gradle components can be downloaded, installed, and invoked together on the free Ubuntu 22.04 runner, and the project settings align with the tested SDK/NDK API levels. This removes the previous isolated-toolchain uncertainty.
+
+Limitations remain:
+- This is not proof that UE 4.19's SetupAndroid/CodeWorks integration accepts the environment.
+- No UE 4.19 host engine build, UnrealBuildTool project build, cooking, Android packaging, APK artifact, installation, or device runtime test has yet been completed.
+- The CodeWorks 1R6u1 availability/access issue remains unresolved; determine whether the engine scripts require it or can use the verified manually installed SDK/NDK before attempting a full build.
+- Runner installations are ephemeral and are recreated for each workflow run.
+
+No changes to project source, master, or PR #1; no paid services used.
