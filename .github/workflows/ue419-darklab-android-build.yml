@@ -240,17 +240,27 @@ jobs:
           for p in files:
               s = p.read_text(errors="replace")
               if "jcenter()" in s:
-                  s2 = s.replace("jcenter()", 'jcenter()\\n        maven { url "https://dl.google.com/dl/android/maven2/" }')
+                  s2 = s.replace("jcenter()", 'maven { url "https://maven.aliyun.com/repository/public" }\\n        maven { url "https://repo.huaweicloud.com/repository/maven" }\\n        jcenter()')
                   p.write_text(s2)
                   changed.append(str(p))
           if not changed:
               raise SystemExit("No jcenter() repository declaration found in generated Gradle project")
           print("PATCHED_GRADLE_FILES=" + ",".join(changed))
           PY
-              echo "=== Verify Android Gradle Plugin 2.2.2 is reachable from Google Maven ==="
-              curl -fLsS --retry 3 --connect-timeout 20 --max-time 60 "https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/2.2.2/gradle-2.2.2.pom" -o "$RUNNER_TEMP/agp-2.2.2.pom"
-              grep -q '<project' "$RUNNER_TEMP/agp-2.2.2.pom"
-              echo "RESULT=UE419_AGP_2_2_2_GOOGLE_MAVEN_VERIFIED"
+              echo "=== Verify AGP 2.2.2 POM and JAR from validated mirrors ==="
+              AGP_PATH="com/android/tools/build/gradle/2.2.2/gradle-2.2.2"
+              curl -fLsS --retry 3 --connect-timeout 20 --max-time 60 "https://maven.aliyun.com/repository/public/$AGP_PATH.pom" -o "$RUNNER_TEMP/agp-2.2.2.pom"
+              curl -fLsS --retry 3 --connect-timeout 20 --max-time 60 "https://maven.aliyun.com/repository/public/$AGP_PATH.jar" -o "$RUNNER_TEMP/agp-2.2.2.jar"
+              python3 - "$RUNNER_TEMP/agp-2.2.2.pom" "$RUNNER_TEMP/agp-2.2.2.jar" <<'PY'
+          import pathlib, sys, xml.etree.ElementTree as ET, zipfile
+          ET.parse(sys.argv[1])
+          with zipfile.ZipFile(sys.argv[2]) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit("Corrupt JAR member: " + bad)
+          print("AGP_2_2_2_POM_XML_VALID_AND_JAR_ZIP_VALID")
+          PY
+              echo "RESULT=UE419_AGP_2_2_2_ALIYUN_MIRROR_VERIFIED"
               echo "=== Retry only Gradle APK assembly; do not rerun C++ compilation ==="
               cd "$GRADLE_ROOT"
               set +e
