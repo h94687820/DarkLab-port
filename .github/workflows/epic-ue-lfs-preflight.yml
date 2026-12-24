@@ -1,0 +1,80 @@
+name: Epic UE 4.19 LFS Preflight
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/epic-ue-lfs-preflight.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Inspect UE 4.19 source and LFS requirements without downloading LFS objects
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          if [ -z "${UE_SOURCE_TOKEN:-}" ]; then
+            echo "RESULT=SECRET_MISSING"
+            exit 2
+          fi
+
+          echo "=== Runner capacity before checkout ==="
+          df -h /
+          free -h
+          nproc
+          git lfs version
+
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+
+          mkdir -p "$RUNNER_TEMP/ue419-inspect"
+          cd "$RUNNER_TEMP/ue419-inspect"
+
+          echo "=== Shallow metadata/source checkout (LFS smudge disabled) ==="
+          set +e
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine 2>&1
+          CLONE_STATUS=$?
+          unset AUTH_HEADER
+          set -e
+
+          if [ "$CLONE_STATUS" -ne 0 ]; then
+            echo "RESULT=SOURCE_CLONE_FAILED"
+            exit 1
+          fi
+
+          cd Engine
+          echo "TAG_COMMIT=$(git rev-parse HEAD)"
+          echo "TAG_NAME=$(git describe --tags --exact-match HEAD 2>/dev/null || echo 4.19.0-release)"
+
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+          git lfs ls-files --long > "$RUNNER_TEMP/ue419-lfs-list.txt"
+
+          python3 - "$RUNNER_TEMP/ue419-lfs-list.txt" <<'PY'
+          import re,sys
+          rows=open(sys.argv[1],errors="replace").read().splitlines()
+          total=0
+          valid=0
+          for row in rows:
+              m=re.match(r"\s*[0-9a-f]{64}\s+(\d+)\s+(.+)$",row)
+              if m:
+                  total+=int(m.group(1))
+                  valid+=1
+          print("LFS_FILE_COUNT="+str(valid))
+          print("LFS_TOTAL_BYTES="+str(total))
+          print("LFS_TOTAL_GIB=%.2f"%(total/(1024**3)))
+          PY
+
+          echo "=== Checkout footprint; LFS objects intentionally absent ==="
+          du -sh .
+          df -h /
+          echo "RESULT=METADATA_AND_LFS_PREFLIGHT_COMPLETE"
+          echo "LFS binary objects were not downloaded."
