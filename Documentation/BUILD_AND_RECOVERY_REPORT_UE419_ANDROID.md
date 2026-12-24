@@ -570,3 +570,34 @@ Official source references:
 This workflow is a package-availability and layout preflight only. It does not modify project files, install SDK components persistently, or build Unreal Engine. Its execution result must be checked before declaring API 26 ready.
 
 Java 8 remains a separate compatibility item; the SDK command-line tool runs under the runner's currently provisioned Java runtime for this isolated package test.
+
+
+## 21. Android SDK API 26 preflight failure and diagnostic retry — 2026-12-24
+
+First run: https://github.com/h94687820/DarkLab-port/actions/runs/51532845459
+Conclusion: failure in the package-list/install step.
+
+Verified successful stages:
+- Ubuntu 22.04 runner had 86 GB free; disk guard passed.
+- Google's Android command-line tools archive (~173 MB) downloaded.
+- SHA-256 matched exactly: `4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583`.
+- Archive extracted successfully.
+
+Failure evidence:
+- The visible last diagnostic was `yes: standard output: Broken pipe` while piping license acceptance to sdkmanager.
+- The job then exited with code 1.
+- Package-list output had been redirected and not preserved as an artifact. Thus the logs do not prove whether sdkmanager failed or the subsequent package-name grep failed. API 26 availability remains undetermined.
+- Runner Java was Temurin 11; compatibility of this current command-line tools release with Java 11 was not established.
+
+Corrective retry:
+Workflow `.github/workflows/ue419-android-sdk-api26-check.yml` updated in commit `dcf12413b72247e1e57817bf0074f718c285c352`.
+- Sets up Temurin Java 17 with actions/setup-java@v4.
+- Prints sdkmanager version.
+- Separates license acceptance and package listing.
+- Captures and prints sdkmanager stderr and package listing diagnostics on failure.
+- Uses tolerant package matching.
+- Retains disk guard and official archive checksum verification.
+
+The push triggers a new run; its result must be checked before declaring SDK API 26 ready.
+
+Reusable lesson: retain package-manager stdout/stderr and distinguish tool execution failure from package-name parsing failure. Test modern SDK manager runtime requirements separately from the legacy JDK required by UE 4.19.
