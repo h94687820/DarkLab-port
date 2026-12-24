@@ -87,3 +87,5 @@ jobs:
             ${{ runner.temp }}/llvm50/archive-list.txt
           if-no-files-found: ignore
           retention-days: 7
+
+# Retry trigger: run corrected archive listing and extraction probe.
