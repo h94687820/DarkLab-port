@@ -2528,3 +2528,14 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Updated the package-only workflow to search the entire GitHub Actions workspace for APK/AAB outputs, and if none are found, emit a detailed inventory of app/build files plus Gradle output-related configuration. This will determine whether UE's generated Gradle project directs package output outside the Gradle root or whether the legacy task completed without emitting an artifact.
 - Workflow change commit: 371c71b3b64231c82b79eb4eba112085c605d5c4. A new package-only run is triggered from the same 1.965 GB checkpoint; no UE source/dependency rebuild is intended.
 - No APK artifact has been produced for download or validated; no device test. master remains unchanged, PR #1 remains unmerged, Path B has not started.
+
+
+## 112. Checkpoint packaging retry: Gradle succeeded; APK discovery script syntax fixed
+
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51607786161
+- Checkpoint artifact download and SHA-256 verification succeeded; six staged native .so files were present.
+- JDK 17, Android SDK API 26 / Build Tools 26.0.2, checksum-verified NDK r12b, and JDK 8 setup all succeeded.
+- Gradle :app:assembleDebug completed with BUILD SUCCESSFUL and exit code 0.
+- The post-build APK discovery command failed to parse because the shell find grouping parentheses were double-escaped in the YAML script. Consequently the workspace-wide APK search did not execute, and no APK validation/upload occurred in this run.
+- Corrected the find expression to use shell grouping escapes and committed the fix on ci/free-runner-preflight: b9fb041058c45643199765815d7fdd327d32d3c6.
+- A new checkpoint-only packaging run is triggered by the workflow update. APK existence and validity remain unconfirmed until that run completes.
