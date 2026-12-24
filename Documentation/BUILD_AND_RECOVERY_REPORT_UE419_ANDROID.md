@@ -1361,3 +1361,24 @@ No dependency packs downloaded; no engine/project build, cook, APK, installation
 - Workflow commit: `7ac59dc39874a7bfde462411948686331f695985`.
 - Run: https://github.com/h94687820/DarkLab-port/actions/runs/51541797764 (queued at report update).
 - This remains read-only source inspection; no dependency download, engine modification, or paid resource.
+
+
+## 51. GitDependencies URL override investigation completed — 2026-12-24
+
+Run: https://github.com/h94687820/DarkLab-port/actions/runs/51541797764
+Job: `159292276365` — completed successfully.
+
+Source findings from the authenticated Epic `4.19.0-release` checkout:
+- The argument parser supports thread count, retry count, dry-run, cache, include/exclude filters, proxy, and overwrite controls. No BaseUrl/base-URL command-line argument or environment override was found in the parser/help output.
+- `DependencyManifest.cs:106-112` defines `DependencyManifest.BaseUrl` as a public field with default `http://cdn.unrealengine.com/dependencies`.
+- The actual `Commit.gitdeps.xml` manifest supplies the BaseUrl XML attribute; the dependency loader reads manifest files from Build folders and carries the manifest object into each pack.
+- `Program.cs:912` constructs the pack URL directly from that manifest object's BaseUrl, RemotePath, and Hash.
+- Thus the source supports a manifest-level BaseUrl value, but no supported standalone CLI/environment override was identified. Changing a local manifest would only redirect downloads; it does not provide a valid alternate server or authorize an unofficial mirror.
+- Repeated CDN test remains HTTP 403 with Amazon S3 `AccessDenied` via CloudFront.
+
+Decision:
+- Do not repeatedly retry the same CDN or download from unverified mirrors.
+- The remaining blocker is obtaining an Epic-sanctioned dependency download route or archive for UE 4.19.0-release. The authenticated GitHub source checkout is working; it does not grant access to the separate dependency CDN objects.
+- Once Epic provides an authorized route, test one known pack and verify its expected hash before considering the full dependency set.
+
+No dependency payloads acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged.
