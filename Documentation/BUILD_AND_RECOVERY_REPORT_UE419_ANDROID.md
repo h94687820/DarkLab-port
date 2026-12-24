@@ -1506,3 +1506,28 @@ The workflow:
 No engine source or DarkLab files are modified by this comparison. No dependency pack download is attempted. Next decision depends on the comparison result; the release manifest's unchanged CDN BaseUrl means it must not be assumed to bypass the 403 by itself.
 
 No dependency payload acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
+
+
+## 57. First source-manifest comparison failed during partial clone; authentication handling corrected — 2026-12-24
+
+Run: https://github.com/h94687820/DarkLab-port/actions/runs/51542636565
+Job: `159295033675` — failed before reading or comparing either manifest.
+
+Observed failure:
+- The shallow, filtered clone warned that the annotated tag ref was not itself a commit.
+- Git then attempted to fetch the promised manifest blob from the promisor remote after the one-command `git -c http.extraheader` scope had ended.
+- That follow-up fetch had no credentials and failed with a noninteractive username prompt.
+- The official release asset download itself succeeded earlier in the same job; the failure is isolated to the source-manifest retrieval strategy.
+
+Corrective workflow:
+- Initialize a minimal repository directly.
+- Configure the authenticated Git extraheader persistently in that temporary repository's local config.
+- Fetch the exact already-verified peeled source commit `8e4560b8c22b309e73ff0ce90377742c3dfe13cc` with `--depth=1 --filter=blob:none`.
+- Read only `Engine/Build/Commit.gitdeps.xml` from `FETCH_HEAD`.
+- Unset the local auth header immediately after extracting the manifest.
+
+Corrected workflow commit: `1ca4facdc18056141bc4beea6a51730c6e1a3acb`.
+Run: https://github.com/h94687820/DarkLab-port/actions/runs/51542712918
+Job: queued at report update.
+
+No source manifest comparison completed yet. No dependency pack downloaded, no engine/project build, cook, APK, installation, or device test. No paid service; `master` unchanged and PR #1 remains unmerged.
