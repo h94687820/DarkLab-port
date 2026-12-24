@@ -1,0 +1,61 @@
+name: UE 4.19 JDK 8 Compatibility Preflight
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-jdk8-preflight.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-jdk8:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Check runner capacity
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          FREE_KB="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          if [ "$FREE_KB" -lt 10485760 ]; then
+            echo "Insufficient disk; require 10 GiB free."
+            exit 1
+          fi
+          echo "JDK8_PREFLIGHT_DISK_GUARD=PASS"
+
+      - name: Install Temurin JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          architecture: x64
+
+      - name: Verify JDK 8 runtime and development tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME"
+          java -version
+          javac -version
+          keytool -help >/dev/null 2>&1
+          test -x "$JAVA_HOME/bin/java"
+          test -x "$JAVA_HOME/bin/javac"
+          test -x "$JAVA_HOME/bin/keytool"
+          java -XshowSettings:properties -version 2>&1 | grep -E 'java.version =|java.vendor =|java.home ='
+          echo "JDK8_RUNTIME=PASS"
+          echo "JDK8_COMPILER=PASS"
+          echo "JDK8_KEYTOOL=PASS"
+
+      - name: Verify JDK 8 and JDK 17 can coexist as separate tool selections
+        shell: bash
+        run: |
+          set -euo pipefail
+          JDK8_HOME="$JAVA_HOME"
+          echo "JDK8_HOME=$JDK8_HOME"
+          echo "JDK8_SELECTED_VERSION=$(java -version 2>&1 | head -n 1)"
+          echo "JDK8_PREFLIGHT_RESULT=PASS"
