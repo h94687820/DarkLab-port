@@ -255,12 +255,14 @@ jobs:
           test -f "$GITHUB_WORKSPACE/DarkLab.uproject"
           echo "FOUND_FILE=$GITHUB_WORKSPACE/DarkLab.uproject"
           echo "=== Resolve actual UE source root instead of assuming its checkout path ==="
-          UAT_CANDIDATES="$(find "$RUNNER_TEMP/ue419" -type f -path '*/Build/BatchFiles/RunUAT.sh' -print)"
-          printf '%s\\n' "$UAT_CANDIDATES"
-          UAT_COUNT="$(printf '%s\\n' "$UAT_CANDIDATES" | grep -c . || true)"
-          test "$UAT_COUNT" -eq 1
-          UAT_SCRIPT="$(printf '%s\\n' "$UAT_CANDIDATES" | head -n1)"
-          UE_ROOT="${UAT_SCRIPT%/Build/BatchFiles/RunUAT.sh}"
+          mapfile -t UAT_CANDIDATES < <(find "$RUNNER_TEMP/ue419" -type f -path '*/Build/BatchFiles/RunUAT.sh' -print)
+          echo "UAT_CANDIDATE_COUNT=${#UAT_CANDIDATES[@]}"
+          test "${#UAT_CANDIDATES[@]}" -eq 1
+          UAT_SCRIPT="${UAT_CANDIDATES[0]}"
+          case "$UAT_SCRIPT" in
+            */Build/BatchFiles/RunUAT.sh) UE_ROOT="${UAT_SCRIPT%/Build/BatchFiles/RunUAT.sh}" ;;
+            *) echo "ERROR: unexpected UAT path: $UAT_SCRIPT"; exit 1 ;;
+          esac
           echo "RESOLVED_UE_ROOT=$UE_ROOT"
           test -s "$UAT_SCRIPT"
           test -f "$UE_ROOT/Build/BatchFiles/Linux/Build.sh"
