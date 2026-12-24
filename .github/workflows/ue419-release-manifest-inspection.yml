@@ -1,4 +1,4 @@
-name: UE 4.19 official dependency manifest inspection (run)
+name: UE 4.19 official dependency manifest inspection (compare)
 
 on:
   push:
@@ -11,10 +11,10 @@ permissions:
   contents: read
 
 jobs:
-  inspect:
+  compare:
     runs-on: ubuntu-22.04
     steps:
-      - name: Download official Epic release asset through GitHub API
+      - name: Download official Epic release manifest and compare with source
         env:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
@@ -28,27 +28,39 @@ jobs:
             "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.19.0-release" \
             -o release.json
           ASSET_ID="$(python3 -c "import json; d=json.load(open('release.json')); a=[x for x in d['assets'] if x['name']=='Commit.gitdeps.xml']; assert len(a)==1; print(a[0]['id'])")"
-          echo "OFFICIAL_ASSET_ID=$ASSET_ID"
           curl -fLsS \
             -H "Authorization: Bearer $UE_SOURCE_TOKEN" \
             -H "Accept: application/octet-stream" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" \
             -o Commit.gitdeps.release.xml
-          unset UE_SOURCE_TOKEN
+          AUTH_B64="$(printf '%s' "x-access-token:$UE_SOURCE_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH_B64" clone \
+            --depth 1 --filter=blob:none --no-checkout --branch 4.19.0-release \
+            https://github.com/EpicGames/UnrealEngine.git ue419
+          unset AUTH_B64 UE_SOURCE_TOKEN
+          git -C ue419 show HEAD:Engine/Build/Commit.gitdeps.xml > Commit.gitdeps.source.xml
           echo "ASSET_BYTES=$(stat -c%s Commit.gitdeps.release.xml)"
-          sha256sum Commit.gitdeps.release.xml
+          echo "ASSET_SHA256=$(sha256sum Commit.gitdeps.release.xml | cut -d' ' -f1)"
+          echo "SOURCE_SHA256=$(sha256sum Commit.gitdeps.source.xml | cut -d' ' -f1)"
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
-          p='Commit.gitdeps.release.xml'
-          root=ET.parse(p).getroot()
-          print('ROOT_TAG=', root.tag)
-          print('BASE_URL=', root.attrib.get('BaseUrl'))
-          print('FILE_COUNT=', len(root.findall('.//File')))
-          print('BLOB_COUNT=', len(root.findall('.//Blob')))
-          print('PACK_COUNT=', len(root.findall('.//Pack')))
-          for node in root.iter():
-              if node.tag.lower() in ('manifest','dependencies'):
-                  print('ROOT_ATTRIBUTES=', node.attrib)
-                  break
+          from collections import Counter
+          paths=['Commit.gitdeps.source.xml','Commit.gitdeps.release.xml']
+          roots=[ET.parse(p).getroot() for p in paths]
+          for label,root in zip(('SOURCE','RELEASE_ASSET'),roots):
+              print(label+'_ROOT=',root.tag)
+              print(label+'_ATTRS=',root.attrib)
+              for tag in ('File','Blob','Pack'):
+                  print(label+'_'+tag+'_COUNT=',len(root.findall('.//'+tag)))
+          print('BYTE_IDENTICAL=',open(paths[0],'rb').read()==open(paths[1],'rb').read())
+          for label,root in zip(('SOURCE','RELEASE_ASSET'),roots):
+              tags=Counter(x.tag for x in root.iter())
+              print(label+'_TAG_COUNTS=',dict(tags))
           PY
+          echo "SOURCE_MANIFEST_HEAD:"
+          head -n 8 Commit.gitdeps.source.xml
+          echo "RELEASE_MANIFEST_HEAD:"
+          head -n 8 Commit.gitdeps.release.xml
+          echo "MANIFEST_DIFF_SUMMARY:"
+          diff -u Commit.gitdeps.source.xml Commit.gitdeps.release.xml | head -n 100 || true
