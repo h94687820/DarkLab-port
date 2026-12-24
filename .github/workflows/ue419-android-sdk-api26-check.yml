@@ -14,9 +14,9 @@ permissions:
 jobs:
   verify-sdk-api26:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
-      - name: Check disk and Java runtime
+      - name: Check disk
         shell: bash
         run: |
           set -euo pipefail
@@ -26,13 +26,19 @@ jobs:
             echo "Insufficient disk; require 10 GiB free."
             exit 1
           fi
-          java -version
           echo "SDK_PREFLIGHT_DISK_GUARD=PASS"
+
+      - name: Set up Java 17 for current Android command-line tools
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Install Android command-line tools from Google
         shell: bash
         run: |
           set -euo pipefail
+          java -version
           SDK_ROOT="$RUNNER_TEMP/android-sdk"
           mkdir -p "$SDK_ROOT/cmdline-tools" "$RUNNER_TEMP/android-cli"
           URL="https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
@@ -48,20 +54,35 @@ jobs:
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "GOOGLE_COMMAND_LINE_TOOLS_CHECKSUM=PASS"
 
-      - name: List and install API 26 and legacy-compatible Build Tools
+      - name: Diagnose package listing and install API 26
         shell: bash
         run: |
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           mkdir -p "$HOME/.android"
           touch "$HOME/.android/repositories.cfg"
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list > "$RUNNER_TEMP/sdk-packages.txt"
-          if ! grep -q 'platforms;android-26' "$RUNNER_TEMP/sdk-packages.txt"; then
+          echo "SDKMANAGER_VERSION:"
+          "$SDKMANAGER" --version
+          echo "ACCEPTING_LICENSES:"
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses > "$RUNNER_TEMP/sdk-licenses.log" 2>&1
+          LICENSE_STATUS=$?
+          set -o pipefail
+          echo "LICENSE_COMMAND_EXIT=$LICENSE_STATUS"
+          echo "LISTING_PACKAGES:"
+          if ! "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list > "$RUNNER_TEMP/sdk-packages.txt" 2> "$RUNNER_TEMP/sdkmanager.stderr"; then
+            echo "SDKMANAGER_LIST=FAILED"
+            cat "$RUNNER_TEMP/sdkmanager.stderr"
+            tail -n 80 "$RUNNER_TEMP/sdk-packages.txt" || true
+            exit 1
+          fi
+          echo "RELEVANT_PACKAGE_LINES:"
+          grep -E 'platforms;android-26|build-tools;26\.0\.2|platform-tools' "$RUNNER_TEMP/sdk-packages.txt" | head -n 30 || true
+          if ! grep -Eq 'platforms;android-26([[:space:]]|$)' "$RUNNER_TEMP/sdk-packages.txt"; then
             echo "ANDROID_API_26=NOT_LISTED"
             exit 1
           fi
-          if ! grep -q 'build-tools;26.0.2' "$RUNNER_TEMP/sdk-packages.txt"; then
+          if ! grep -Eq 'build-tools;26\.0\.2([[:space:]]|$)' "$RUNNER_TEMP/sdk-packages.txt"; then
             echo "BUILD_TOOLS_26_0_2=NOT_LISTED"
             exit 1
           fi
