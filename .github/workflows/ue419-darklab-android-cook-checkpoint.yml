@@ -1,6 +1,11 @@
 name: UE 4.19 DarkLab Android Cook from saved checkpoints
 
 on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - ".github/workflows/ue419-darklab-android-cook-checkpoint.yml"
   workflow_dispatch:
     inputs:
       checkpoint_run_id:
