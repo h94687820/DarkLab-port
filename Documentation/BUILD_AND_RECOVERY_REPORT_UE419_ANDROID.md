@@ -667,3 +667,37 @@ Rationale:
 - A later combined compatibility test must explicitly select Java 17 for SDK Manager installation/maintenance and Java 8 for the legacy UE 4.19 build process if the engine scripts require it.
 
 Status at report update: workflow added; its execution result has not yet been checked. No engine source, game source, master branch, or PR #1 was changed.
+
+
+## 24. JDK 8 installation and toolchain verification passed — 2026-12-24
+
+Workflow:
+`.github/workflows/ue419-jdk8-preflight.yml`
+
+Run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51533239698
+
+Job ID: `159264341719`
+Runner: Ubuntu 22.04.5 LTS
+Resolved distribution: Eclipse Temurin JDK 8.0.514+1 (x64)
+JAVA_HOME was set to the JDK 8 installation.
+
+Verified:
+- `java -version`: OpenJDK 1.8.0_514, Temurin.
+- `javac -version`: 1.8.0_514.
+- `keytool`: executable and help command completed successfully.
+- `$JAVA_HOME/bin/java`, `javac`, and `keytool`: executable.
+- JDK 8 selected successfully as the active Java toolchain for this job.
+- Disk guard passed with approximately 86 GB available before installation.
+
+Final markers:
+- `JDK8_RUNTIME=PASS`
+- `JDK8_COMPILER=PASS`
+- `JDK8_KEYTOOL=PASS`
+- `JDK8_PREFLIGHT_RESULT=PASS`
+
+Scope:
+This confirms that the free Ubuntu 22.04 runner can install and execute a complete JDK 8 toolchain. It does not yet prove that UE 4.19's Android scripts, Gradle tasks, or packaging pipeline work with this JDK. JDK 8 was installed only for this ephemeral job; Java 17 remains the separately verified runtime for the current Android SDK Manager.
+
+Next:
+Inspect the exact UE 4.19 source scripts for JDK/Gradle selection, environment variables, and Android packaging commands. Then run a bounded, source-driven compatibility check before any full engine build. No APK has been built, and no master/PR changes were made by this preflight.
