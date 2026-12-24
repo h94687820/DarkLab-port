@@ -103,6 +103,32 @@ jobs:
           echo "HOST_REFERENCE_MATCH_COUNT=$(wc -l < "$RUNNER_TEMP/ue419-linux-host-refs.txt")"
           sed -n '1,800p' "$RUNNER_TEMP/ue419-linux-host-refs.txt"
 
+          echo "=== Epic dependency manifest ==="
+          for f in Engine/Build/Commit.gitdeps.xml Engine/Build/Build.version; do
+            if git cat-file -e "4.19.0-release:$f" 2>/dev/null; then
+              echo "--- $f ---"
+              git show "4.19.0-release:$f" | sed -n '1,420p'
+            fi
+          done
+
+          echo "=== Linux toolchain source excerpts ==="
+          for f in \
+            Engine/Source/Programs/UnrealBuildTool/Platform/Linux/UEBuildLinux.cs \
+            Engine/Source/Programs/UnrealBuildTool/Platform/Linux/LinuxToolChain.cs \
+            Engine/Source/Programs/AutomationTool/Android/AndroidPlatform.Automation.cs; do
+            if [ -f "$f" ]; then
+              echo "--- $f ---"
+              case "$f" in
+                *UEBuildLinux.cs) sed -n '360,520p' "$f" ;;
+                *LinuxToolChain.cs) sed -n '1,210p' "$f" ;;
+                *AndroidPlatform.Automation.cs) sed -n '1,190p' "$f"; sed -n '300,390p' "$f" ;;
+              esac
+            fi
+          done
+
+          echo "=== Dependency manifest and Linux SDK filenames in repository tree ==="
+          git ls-tree -r --name-only 4.19.0-release | grep -Ei 'gitdeps|linux.*(toolchain|sdk)|toolchain.*linux|clang-5|setupandroid' | head -300 || true
+
           echo "=== Checkout footprint ==="
           du -sh .
           df -h /
