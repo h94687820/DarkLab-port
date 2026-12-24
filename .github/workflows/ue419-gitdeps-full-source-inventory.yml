@@ -73,19 +73,49 @@ jobs:
           PY
           echo "=== GitDependencies implementation anchors ==="
           grep -n -E 'dry-run|DryRun|Commit.gitdeps|Blob|OutOfDate|IsOutOfDate|Download' Engine/Source/Programs/GitDependencies/Program.cs | head -100 || true
-          echo "=== Dry-run Add path counts ==="
+          echo "=== Exact missing dependency and pack-size inventory ==="
           python3 - "$RUNNER_TEMP/gitdeps-full-dry-run.txt" <<'PY'
-          import re,sys,collections
+          import re,sys,xml.etree.ElementTree as ET,collections,os
+          log=sys.argv[1]
           paths=[]
-          for line in open(sys.argv[1],errors='replace'):
-              m=re.search(r'\\bAdd (Engine/\\S+)',line)
+          for line in open(log,errors='replace'):
+              line=re.sub(r'\x1b\\[[0-9;]*m','',line).strip()
+              m=re.match(r'Add\\s+(.+?)\\s*$',line)
               if m: paths.append(m.group(1))
-          print('ADD_LINES=',len(paths))
-          print('UNIQUE_ADD_PATHS=',len(set(paths)))
-          print('ANDROID_PATHS=',sum('/Android/' in p for p in set(paths)))
-          print('LINUX_PATHS=',sum('/Linux/' in p for p in set(paths)))
-          print('THIRDPARTY_PATHS=',sum('/ThirdParty/' in p for p in set(paths)))
-          print('SAMPLE=',paths[:20])
+          paths=list(dict.fromkeys(paths))
+          root=ET.parse('Engine/Build/Commit.gitdeps.xml').getroot()
+          files={x.attrib['Name']:x.attrib['Hash'] for x in root.find('Files') or []}
+          blobs={x.attrib['Hash']:x.attrib for x in root.find('Blobs') or []}
+          packs={x.attrib['Hash']:x.attrib for x in root.find('Packs') or []}
+          unmatched=[p for p in paths if p not in files]
+          hashes={files[p] for p in paths if p in files}
+          missing_blob=[h for h in hashes if h not in blobs]
+          required_blobs={h:blobs[h] for h in hashes if h in blobs}
+          required_packs={a['PackHash'] for a in required_blobs.values()}
+          missing_pack=[h for h in required_packs if h not in packs]
+          logical=sum(int(a['Size']) for a in required_blobs.values())
+          compressed=sum(int(packs[h]['CompressedSize']) for h in required_packs if h in packs)
+          uncompressed=sum(int(packs[h]['Size']) for h in required_packs if h in packs)
+          print('ADD_UNIQUE_PATHS=',len(paths))
+          print('MANIFEST_MATCHED_PATHS=',len(paths)-len(unmatched))
+          print('UNMATCHED_PATHS=',len(unmatched))
+          print('UNMATCHED_SAMPLE=',unmatched[:30])
+          print('UNIQUE_REQUIRED_BLOBS=',len(required_blobs))
+          print('MISSING_BLOB_RECORDS=',len(missing_blob))
+          print('UNIQUE_REQUIRED_PACKS=',len(required_packs))
+          print('MISSING_PACK_RECORDS=',len(missing_pack))
+          print('LOGICAL_BLOB_BYTES=',logical)
+          print('LOGICAL_BLOB_GIB=',round(logical/1024**3,3))
+          print('REQUIRED_PACK_UNCOMPRESSED_BYTES=',uncompressed)
+          print('REQUIRED_PACK_COMPRESSED_BYTES=',compressed)
+          print('REQUIRED_PACK_COMPRESSED_GIB=',round(compressed/1024**3,3))
+          groups=collections.Counter(p.split('/')[0] for p in paths)
+          print('TOP_LEVEL_PATH_COUNTS=',dict(sorted(groups.items())))
+          print('ANDROID_PATHS=',sum('/Android/' in p for p in paths))
+          print('LINUX_PATHS=',sum('/Linux/' in p for p in paths))
+          print('THIRDPARTY_PATHS=',sum('/ThirdParty/' in p for p in paths))
+          assert not unmatched and not missing_blob and not missing_pack, 'Manifest mapping incomplete; do not use totals'
+          print('RESULT=FULL_SOURCE_DEPENDENCY_SIZE_INVENTORY_PASS')
           PY
           echo "No Epic dependency payload was downloaded."
           echo "RESULT=UE419_FULL_SOURCE_DRY_RUN_COMPLETE"
