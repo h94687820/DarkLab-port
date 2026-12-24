@@ -53,10 +53,18 @@ jobs:
           echo "=== Apply glibc dynamic SIGSTKSZ compatibility fix ==="
           THREAD_HEADER="Engine/Source/Runtime/Core/Public/Linux/LinuxPlatformRunnableThread.h"
           test -f "$THREAD_HEADER"
-          grep -n 'CrashHandlerStackSize = SIGSTKSZ + 192 \* 1024' "$THREAD_HEADER"
-          sed -i 's/CrashHandlerStackSize = SIGSTKSZ + 192 \* 1024/CrashHandlerStackSize = 8192 + 192 * 1024/' "$THREAD_HEADER"
-          grep -n 'CrashHandlerStackSize = 8192 + 192 \* 1024' "$THREAD_HEADER"
-          if grep -q 'CrashHandlerStackSize = SIGSTKSZ + 192 \* 1024' "$THREAD_HEADER"; then
+          python3 - "$THREAD_HEADER" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          old = "CrashHandlerStackSize = SIGSTKSZ + 192 * 1024"
+          new = "CrashHandlerStackSize = 8192 + 192 * 1024"
+          if s.count(old) != 1:
+              raise SystemExit(f"Expected exactly one legacy expression, found {s.count(old)}")
+          p.write_text(s.replace(old, new))
+          PY
+          grep -Fn 'CrashHandlerStackSize = 8192 + 192 * 1024' "$THREAD_HEADER"
+          if grep -Fq 'CrashHandlerStackSize = SIGSTKSZ + 192 * 1024' "$THREAD_HEADER"; then
             echo "ERROR: dynamic SIGSTKSZ expression remains"
             exit 1
           fi
