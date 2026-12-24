@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Diagnose Epic UE 4.19 repository access
+      - name: Locate UE 4.19 refs without downloading source
         shell: bash
         env:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
@@ -27,53 +27,28 @@ jobs:
             exit 2
           fi
 
-          TOKEN="$UE_SOURCE_TOKEN"
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
           unset UE_SOURCE_TOKEN
 
-          API_BODY="$(mktemp)"
-          API_STATUS="$(curl -sS -u "h94687820:$TOKEN" -o "$API_BODY" -w '%{http_code}' https://api.github.com/repos/EpicGames/UnrealEngine)"
-          echo "API_HTTP_STATUS=$API_STATUS"
-          API_MESSAGE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("message", "repository metadata returned"))' "$API_BODY" 2>/dev/null || echo "Unrecognized API response")"
-          echo "API_MESSAGE=$API_MESSAGE"
-          rm -f "$API_BODY"
-
-          # Verify the exact branch through the authenticated Git Database API.
-          REF_BODY="$(mktemp)"
-          REF_STATUS="$(curl -sS -u "h94687820:$TOKEN" -o "$REF_BODY" -w '%{http_code}' https://api.github.com/repos/EpicGames/UnrealEngine/git/ref/heads/4.19.0-release)"
-          echo "BRANCH_API_HTTP_STATUS=$REF_STATUS"
-          python3 - "$REF_BODY" <<'PY'
-          import json,sys
-          try:
-              d=json.load(open(sys.argv[1]))
-              if d.get("object",{}).get("sha"):
-                  print("BRANCH_API_RESULT=FOUND")
-                  print("BRANCH_COMMIT="+d["object"]["sha"])
-              else:
-                  print("BRANCH_API_MESSAGE="+str(d.get("message","No branch object returned")))
-          except Exception:
-              print("BRANCH_API_RESULT=UNPARSEABLE")
-          PY
-          rm -f "$REF_BODY"
-
-          # Try Git HTTPS separately and report only its safe diagnostic text.
-          AUTH_HEADER="$(printf 'h94687820:%s' "$TOKEN" | base64 -w 0)"
-          unset TOKEN
           set +e
-          REF_LINE="$(GIT_TERMINAL_PROMPT=0 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" ls-remote https://github.com/EpicGames/UnrealEngine.git refs/heads/4.19.0-release 2>&1)"
+          REF_OUTPUT="$(GIT_TERMINAL_PROMPT=0 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" ls-remote https://github.com/EpicGames/UnrealEngine.git 2>&1)"
           GIT_STATUS=$?
           unset AUTH_HEADER
           set -e
 
           echo "GIT_EXIT_CODE=$GIT_STATUS"
-          if [ -n "$REF_LINE" ]; then
-            printf '%s\n' "$REF_LINE" | tail -n 5
-          else
-            echo "GIT_OUTPUT=EMPTY"
-          fi
-          if [ "$GIT_STATUS" -eq 0 ] && printf '%s' "$REF_LINE" | grep -q 'refs/heads/4.19.0-release'; then
-            echo "RESULT=ACCESS_GRANTED"
-          else
-            echo "RESULT=GIT_ACCESS_FAILED"
-            echo "No source files were downloaded."
+          if [ "$GIT_STATUS" -ne 0 ]; then
+            echo "RESULT=GIT_TRANSPORT_OR_AUTH_FAILED"
+            printf '%s\n' "$REF_OUTPUT" | tail -n 5
             exit 1
           fi
+
+          MATCHES="$(printf '%s\n' "$REF_OUTPUT" | grep -E '4[.]19' | head -n 20 || true)"
+          if [ -n "$MATCHES" ]; then
+            echo "RESULT=UE_4_19_REFS_FOUND"
+            printf '%s\n' "$MATCHES" | awk '{print "REF=" $2; print "COMMIT=" $1}'
+          else
+            echo "RESULT=NO_4_19_REFS_ADVERTISED"
+            echo "Git transport succeeded, but no advertised ref name contained 4.19."
+          fi
+          echo "No source files were downloaded."
