@@ -56,8 +56,9 @@ jobs:
             exit "$TAR_RC"
           fi
           echo "=== Locate extracted clang binaries ==="
-          CLANG_PATH="$(find . -maxdepth 6 -type f -path '*/bin/clang' -print -quit)"
+          CLANG_PATH="$(find . -maxdepth 6 \( -type f -o -type l \) -path '*/bin/clang' -print -quit)"
           test -n "$CLANG_PATH"
+          test -x "$CLANG_PATH"
           ROOT="$(dirname "$(dirname "$CLANG_PATH")")"
           echo "LLVM_ROOT=$ROOT"
           "$ROOT/bin/clang" --version
