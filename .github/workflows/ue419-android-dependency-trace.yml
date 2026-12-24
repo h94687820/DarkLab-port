@@ -1,0 +1,91 @@
+name: UE 4.19 Android Packaging Dependency Trace
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-android-dependency-trace.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trace-android-packaging:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - name: Trace GitDependencies filters and Android packaging tools
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          test -n "${UE_SOURCE_TOKEN:-}"
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+          mkdir -p "$RUNNER_TEMP/ue419-android-trace"
+          cd "$RUNNER_TEMP/ue419-android-trace"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          echo "SOURCE_COMMIT=$(git rev-parse HEAD)"
+          git sparse-checkout init --cone
+          git sparse-checkout set \
+            Engine/Build/BatchFiles \
+            Engine/Source/Programs \
+            Engine/Source/Runtime/Launch
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+
+          sudo apt-get update
+          sudo apt-get install -y ripgrep
+
+          echo "=== GitDependencies source paths ==="
+          git ls-tree -r --name-only HEAD | grep -Ei 'GitDependencies|DependencyManifest|gitdeps' | head -300 || true
+          echo "=== GitDependencies command-line and manifest filtering implementation ==="
+          rg -n -i --glob '*.{cs,csproj,config,xml,md,sh}' \
+            'exclude|include|filter|platform|manifest|DependencyManifest|BaseUrl|File Name|CommandLine|Parse.*Argument|Arguments|Hash' \
+            Engine/Source/Programs/GitDependencies Engine/Build/BatchFiles \
+            > "$RUNNER_TEMP/gitdeps-refs.txt" || true
+          if [ -s "$RUNNER_TEMP/gitdeps-refs.txt" ]; then
+            sed -n '1,900p' "$RUNNER_TEMP/gitdeps-refs.txt"
+          else
+            echo "GITDEPENDENCIES_SOURCE_NOT_FOUND_IN_SPARSE_PATH"
+          fi
+
+          echo "=== Android build tool source paths ==="
+          git ls-tree -r --name-only HEAD | grep -Ei \
+            'AndroidToolChain|UEDeployAndroid|UEBuildAndroid|AndroidPlatform\.Automation|UnrealPak|ShaderCompileWorker|ShaderFormat|UnrealHeaderTool|AutomationTool.*(BuildCookRun|Project)' \
+            | head -500 || true
+
+          echo "=== Android UBT source references ==="
+          rg -n -i --glob '*.{cs,cpp,h,ini,xml,sh}' \
+            'NDKROOT|ANDROID_HOME|SDKAPILevel|NDKAPILevel|CodeWorks|AndroidWorks|Gradle|aapt|zipalign|UnrealPak|ShaderCompileWorker|ShaderFormat|UnrealHeaderTool|cook|stage|package|BuildCookRun' \
+            Engine/Source/Programs/UnrealBuildTool/Platform/Android \
+            Engine/Source/Programs/AutomationTool/Android \
+            Engine/Build/BatchFiles \
+            > "$RUNNER_TEMP/android-build-refs.txt" || true
+          test -s "$RUNNER_TEMP/android-build-refs.txt"
+          echo "ANDROID_BUILD_REFERENCE_COUNT=$(wc -l < "$RUNNER_TEMP/android-build-refs.txt")"
+          sed -n '1,1200p' "$RUNNER_TEMP/android-build-refs.txt"
+
+          echo "=== Relevant project and engine target scripts ==="
+          for f in \
+            Engine/Build/BatchFiles/Linux/Build.sh \
+            Engine/Build/BatchFiles/Linux/RunXBuild.sh \
+            Engine/Build/BatchFiles/RunUAT.sh \
+            Engine/Build/BatchFiles/Build.bat \
+            Engine/Source/Programs/UnrealBuildTool/UnrealBuildTool.csproj; do
+            if [ -f "$f" ]; then
+              echo "--- $f ---"
+              sed -n '1,260p' "$f"
+            fi
+          done
+
+          echo "=== Source checkout size ==="
+          du -sh .
+          git config --local --unset http.https://github.com/.extraheader || true
+          echo "RESULT=UE419_ANDROID_DEPENDENCY_TRACE_COMPLETE"
