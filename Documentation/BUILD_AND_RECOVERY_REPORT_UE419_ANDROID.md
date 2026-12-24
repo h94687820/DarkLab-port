@@ -2642,3 +2642,13 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - بعد استعادة المصدر والاعتماديات، يبني الـWorkflow هدف Linux `UE4Editor` فقط عند غياب `UE4Editor-Cmd`، وهو محرك المضيف المطلوب لتشغيل Cook. ثم يشغّل UAT مع `-cook -stage -pak -skipbuild -skippackage` حتى لا يعيد بناء هدف Android أو APK، ويشترط ملفات PAK/OBB فعلية أكبر من 1 MiB مع حفظ SHA-256.
 - قيد مهم: نقاط الحفظ الحالية لا تحتوي شجرة مصدر Unreal Engine أو حزم GitDependencies؛ كانت هذه الملفات على runner مؤقت وانتهت بانتهاء التشغيل. لذلك لا يمكن استعادة هذه المكونات من Checkpoint Android، ويظل تنزيل مصدر المحرك واعتماديات Linux+Android (المجموعة المحددة سابقاً 6.108 GiB مضغوطة) ضرورياً لهذه المرحلة. التوفير المؤكد هو تخطي إعادة Compile DarkLab Android الطويل، لا إلغاء اعتماديات المحرك التي يحتاجها UAT.
 - لم يتم بعد تأكيد نجاح استعادة نقاط الحفظ في الـWorkflow الجديد أو بناء UE4Editor-Cmd أو إنتاج PAK/OBB؛ تُسجل النتائج بعد انتهاء التشغيل وفحص السجلات والـartifacts.
+
+## 122. إصلاح تمرير رقم تشغيل نقطة الحفظ في مسار Cook (24 ديسمبر 2026)
+
+- التشغيل الفاشل: [51634935218](https://github.com/h94687820/DarkLab-port/actions/runs/51634935218).
+- نجحت استعادة مشروع DarkLab وملفات LFS، واستعادة مصدر UE 4.19 والاعتماديات وأدوات Android/Java.
+- فشل أول تنزيل لنقطة الحفظ `darklab-android-compile-checkpoint` برسالة GitHub Actions: `Unable to download artifact(s): Not Found`. لذلك تخطت المراحل اللاحقة ولم يبدأ فحص نقاط الحفظ أو بناء UE4Editor-Cmd أو Cook.
+- فحص API أكد أن نقطة الحفظ ليست مفقودة أو منتهية: artifact ID `17787977383`، الحجم `10,042,208,859` bytes، `expired=false`، وتنتهي في 2027-01-07. نقطة Gradle موجودة أيضاً: artifact ID `17787457731`، الحجم `2,387,077,773` bytes.
+- السبب: التشغيل السابق بدأ تلقائياً بواسطة حدث `push`، وفي هذه الحالة تكون `inputs.checkpoint_run_id` فارغة. كان `actions/download-artifact` يحاول تنزيل artifact من تشغيل Cook الحالي بدلاً من تشغيل checkpoint الأصلي.
+- الإصلاح في commit `208a05c70d9d819bb196defda5ccc7116c8e12dd`: أضيف fallback صريح إلى `51629940232` في خطوتي تنزيل Compile وGradle، مع الإبقاء على إمكانية تمرير رقم تشغيل آخر عند التشغيل اليدوي.
+- هذا تعديل لسطر اختيار مصدر الـ artifacts فقط. لم يُعد Compile Android، ولم يبدأ Cook بعد، ولا يوجد حتى الآن APK كامل بمحتوى اللعبة. يجب التحقق من نجاح استعادة النقطتين في التشغيل التالي قبل المتابعة.
