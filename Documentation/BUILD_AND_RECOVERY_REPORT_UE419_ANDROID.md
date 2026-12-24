@@ -377,3 +377,19 @@ NVIDIA Developer Forum reports indicate that CodeWorks 1R6's installer may attem
 The user should sign in to the official NVIDIA Developer site and open the 1R6 Linux/64 archive entry. Confirm whether the account is allowed to access the file and whether a download begins. If NVIDIA requests Tegra Registered Developer Portal (RDP) approval, use the official NVIDIA registration process; do not use third-party mirrors or attempt to bypass the gate.
 
 No engine build or Android package build was started in this step. No repository source or project configuration was changed. This report update itself is committed only to `ci/free-runner-preflight`.
+
+
+## 15. User-provided NVIDIA archive screenshot — 2026-12-24
+
+The user supplied a screenshot of the official **NVIDIA CodeWorks for Android Archive** page. The visible page text confirms:
+
+- The archive lists CodeWorks 1R8 as the latest version and marks it **RDP required**.
+- CodeWorks 1R7, **1R6**, 1R5, 1R4, and 1R3 are also individually marked **RDP required**.
+- The page states archived versions are no longer supported.
+- It provides a separate link labelled **AndroidWorks/Tegra Android Developer Pack Archive** for older CodeWorks releases.
+- The screenshot does not show a successful login, RDP approval, direct installer URL, or an actual file download.
+
+### Interpretation and next step
+The screenshot confirms that selecting 1R6 on this archive page does not remove the RDP access requirement. The separate AndroidWorks/Tegra archive link is now the next official NVIDIA route to inspect for earlier releases, but its availability and any access requirements must be verified independently. Do not assume that an older package is more compatible or that it contains the exact UE 4.19-required CodeWorks 1R6u1 / NDK r12b combination.
+
+No installer was downloaded or executed in this step. No engine build was started. This evidence is based on the user-provided screenshot and is recorded as such, not as an independently completed NVIDIA download test.
