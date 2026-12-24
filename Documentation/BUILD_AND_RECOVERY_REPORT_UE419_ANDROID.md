@@ -1990,3 +1990,10 @@ The diagnostic run [51550143938](https://github.com/h94687820/DarkLab-port/actio
 The workflow was corrected to write the complete archive listing to a file before displaying its first 80 lines, and to use `find -print -quit` instead of another early-closing `head` pipeline when locating Clang. The full listing is now preserved as an artifact. This correction changes only the diagnostic workflow; it does not alter the game source or compiler binaries.
 
 Next gate: confirm the new run passes real extraction, Clang/LLD execution, and native C++ compile/link on Ubuntu 22.04. No UE engine build or APK is claimed yet.
+
+
+## 87. تشخيص فشل فحص Clang بعد نجاح فك الأرشيف وإصلاح البحث عن الملف
+- تشغيل GitHub Actions رقم `51550550937` (Job `159321305628`) فشل بعد أن نجحت جميع المراحل السابقة: تنزيل أرشيف LLVM 5.0.0، التحقق من بصمة SHA-256، التحقق من توقيع GPG مع بصمة المفتاح المحددة، اختبار xz، فهرسة الأرشيف، وفك الضغط (`TAR_EXIT_CODE=0`).
+- السبب المحدد: أمر `find` كان يستخدم `-type f` فقط للبحث عن `*/bin/clang`. ملف `clang` في حزمة LLVM الرسمية رابط رمزي (symlink)، لذلك استبعده `find` رغم وجوده بعد فك الضغط. هذا خطأ في شرط البحث، وليس فشلاً في الأرشيف أو الاستخراج.
+- الإصلاح في الالتزام `4ec86628549f2f61a5fe63a5c19de85259842fe5`: أصبح البحث يقبل الملفات العادية والروابط الرمزية (`-type f -o -type l`) ثم يتحقق من وجود المسار ومن قابليته للتنفيذ (`test -x`).
+- الحالة: الإصلاح محفوظ في فرع `ci/free-runner-preflight`، ولم يُختبر بعد بتشغيل جديد. لا يوجد حتى الآن إثبات أن Clang 5.0 يعمل أو أن بناء UE4.19/ APK نجح.
