@@ -79,3 +79,5 @@ jobs:
           grep -Ei 'download|out of date|missing|files|bytes|size|excluded|Android|Linux|complete|success' "$RUNNER_TEMP/gitdeps-dry-run.txt" | tail -250 || true
           echo "No dependency payload was downloaded by --dry-run."
           echo "RESULT=UE419_GITDEPENDENCIES_DRY_RUN_COMPLETE"
+
+# Trigger safe dependency dry run.
