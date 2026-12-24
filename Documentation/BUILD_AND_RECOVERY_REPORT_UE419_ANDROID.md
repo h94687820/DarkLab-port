@@ -2589,3 +2589,13 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Added Cook/Stage diagnostics to the always-run diagnostics artifact.
 - Workflow fix and failure-resilient checkpoint commit: 7c2ce579d7051d7ef13243ed3dc3743a2f80f6ef.
 - The push triggers a fresh workflow run. The corrected Gradle retry, Cook/Stage execution, partial cooked-data upload, and final payload packaging are not yet verified. No complete playable APK or device test is claimed.
+
+
+## 117. Complete Android Compile checkpoint and restore path (2026-12-24)
+
+- Android workflow run 51618195471 failed after the UE Android target build took 1,771.45 seconds (29 minutes 31 seconds). The native target had progressed far enough to generate Gradle staging, but the Gradle retry still searched only the retired JCenter URL for Android Gradle Plugin 2.2.2. This is a packaging/repository failure after the long compile, not evidence that the native compile itself took no effect.
+- The run uploaded a Gradle checkpoint artifact (ID 17784121022, 2,387,084,727 bytes) containing the generated Gradle project and staged libraries (18 .so files). This is useful but does not represent the complete set of compile intermediates.
+- Added an always-run snapshot immediately after the Compile DarkLab Android Development target step. It inventories and uploads Binaries/Android/, Intermediate/Android/, Intermediate/Build/Android/, Saved/Logs/, and checkpoint metadata/inventory as darklab-android-compile-checkpoint, retention 14 days, compression level 0. The upload condition allows partial outputs to be preserved when the compile step fails.
+- Updated the package-from-checkpoint workflow to restore darklab-android-compile-checkpoint from the selected source run ID in addition to the Gradle checkpoint, before packaging.
+- Workflow changes committed on ci/free-runner-preflight. The artifact upload and restore path have been configured but remain unverified until the next workflow execution produces and downloads the new artifact. The existing 51618195471 run predates this change and cannot retroactively provide the new full checkpoint.
+- The 29-minute compile duration was observed in the run log (Total build time: 1771.45 seconds); the goal of this checkpoint is to avoid repeating that work after later packaging failures. It does not guarantee that UBT will skip recompilation unless the restored intermediates and timestamps are accepted by the next build invocation; packaging-only continuation should use the saved Gradle project and native libraries.
