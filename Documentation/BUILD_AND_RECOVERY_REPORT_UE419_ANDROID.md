@@ -343,3 +343,37 @@ Sources:
 
 ### Next safe step
 The user may need to sign in to NVIDIA and verify whether their account can access the archived Linux 64-bit CodeWorks 1R6 package. Once a lawful official download is available, test its acquisition and inspect the archive in an isolated, disk-guarded workflow before installation. Do not start a full UE build yet.
+
+
+## 14. NVIDIA CodeWorks archive access verification — 2026-12-24
+
+Official NVIDIA archive page rechecked:
+https://developer.nvidia.com/codeworks-android-archive
+
+The archive page explicitly lists CodeWorks for Android 1R6 and marks it **RDP required**. Its Linux/64 link resolves to the NVIDIA Developer login page rather than a public direct download. This means:
+- An official archive entry exists for CodeWorks 1R6 Linux/64.
+- The download is gated behind NVIDIA account / Tegra Registered Developer Portal access.
+- Automated anonymous download is not available from the observed link.
+- No login, registration, or access-control bypass was attempted.
+- No installer was downloaded or installed.
+
+Official NVIDIA Developer Download Center content identifies CodeWorks 1R6 (release date 2017-03-01) as including:
+- Android NDK r12b
+- Android SDK 24.4.1
+- Platform Tools 24.0.1
+- Build Tools 24.0.1
+
+This corroborates the NDK r12b package target. Epic's UE 4.20 release notes identify UE 4.19 with CodeWorks 1R6u1 and NDK 12b. NVIDIA's archive labels the package 1R6; the exact installer build/revision and whether the archived binary corresponds to the UE-specific 1R6u1 revision still need confirmation from the release notes / downloaded file metadata.
+
+Official references:
+- NVIDIA CodeWorks archive: https://developer.nvidia.com/codeworks-android-archive
+- NVIDIA Download Center: https://developer.nvidia.com/tools-downloads/
+- Epic UE 4.20 release notes: https://www.unrealengine.com/blog/unreal-engine-4-20-released
+
+### Additional risk discovered
+NVIDIA Developer Forum reports indicate that CodeWorks 1R6's installer may attempt to retrieve components from NVIDIA-hosted endpoints, and that later CodeWorks releases changed how Google-owned SDK/NDK components are obtained. This is community discussion, not a substitute for official package documentation. It means that obtaining the installer alone may not guarantee a fully unattended setup in GitHub Actions. Test the installer and its component acquisition in a disposable, disk-guarded workflow before treating it as a usable build dependency.
+
+### Current safe next step
+The user should sign in to the official NVIDIA Developer site and open the 1R6 Linux/64 archive entry. Confirm whether the account is allowed to access the file and whether a download begins. If NVIDIA requests Tegra Registered Developer Portal (RDP) approval, use the official NVIDIA registration process; do not use third-party mirrors or attempt to bypass the gate.
+
+No engine build or Android package build was started in this step. No repository source or project configuration was changed. This report update itself is committed only to `ci/free-runner-preflight`.
