@@ -2652,3 +2652,17 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - السبب: التشغيل السابق بدأ تلقائياً بواسطة حدث `push`، وفي هذه الحالة تكون `inputs.checkpoint_run_id` فارغة. كان `actions/download-artifact` يحاول تنزيل artifact من تشغيل Cook الحالي بدلاً من تشغيل checkpoint الأصلي.
 - الإصلاح في commit `208a05c70d9d819bb196defda5ccc7116c8e12dd`: أضيف fallback صريح إلى `51629940232` في خطوتي تنزيل Compile وGradle، مع الإبقاء على إمكانية تمرير رقم تشغيل آخر عند التشغيل اليدوي.
 - هذا تعديل لسطر اختيار مصدر الـ artifacts فقط. لم يُعد Compile Android، ولم يبدأ Cook بعد، ولا يوجد حتى الآن APK كامل بمحتوى اللعبة. يجب التحقق من نجاح استعادة النقطتين في التشغيل التالي قبل المتابعة.
+
+
+## 123. Cook checkpoint restore validation failure and diagnostic revision (2026-12-24)
+
+- Cook checkpoint workflow run: `51636653632`; job `159608909704`; final conclusion: failure.
+- Project checkout and all 395 Git LFS payloads passed validation.
+- Unreal 4.19 source checkout, selected Linux + Android dependency acquisition, and Clang 5.0 setup passed; GitDependencies postcheck reported `REMAINING_MISSING_PATHS=0`.
+- Android SDK API 26 / Build Tools 26.0.2, NDK r12b, JDK 17 and JDK 8 setup passed.
+- The Android compile checkpoint artifact (ID `17787977383`, approx. 10.04 GB) downloaded successfully; its SHA-256 matched the expected digest `8af1a17d50f0c15702d68280c2352f2a3f9e6b1ae9cc563fc416c9fdf37b1d46`.
+- The Gradle checkpoint artifact (ID `17787457731`, approx. 2.39 GB) downloaded successfully; its SHA-256 matched `4d47f6c917fa55e9fed7fa4a426b094170df425cd45a0e35fc157fe982b4fe89`.
+- Failure occurred in the checkpoint validation step, before Linux `UE4Editor-Cmd` build and before UAT Cook. Steps 11–13 (editor build, cook, cooked payload upload) were skipped. No PAK/OBB was produced in this run; no Android compile was rerun.
+- The failure happened before the validation script printed `RESTORED_ANDROID_NATIVE_LIBRARIES`; therefore the first likely failed assertion is the expected `Binaries/Android` directory, but the exact missing path has not yet been conclusively identified. The prior successful source run `51629940232` recorded 4 files in `Binaries/Android`, 5,932 files in `Intermediate/Android`, and 5,062 files in `Intermediate/Build/Android`.
+- Workflow commit `78274f8e6c17d8381b30afb78f2c69554dd69e15` replaces the opaque validation with explicit workspace-root, checkpoint metadata, shared-library inventory, and required-path diagnostics. The next run is diagnostic only at this stage; it must identify the extraction layout before any path normalization or build continuation is attempted.
+- No change to `master`, no merge of PR #1, and no Path B work.
