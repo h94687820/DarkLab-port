@@ -1928,3 +1928,12 @@ This is a successful acquisition and GitDependencies integrity-validation result
 Important persistence constraint: GitHub-hosted runner storage is temporary and was destroyed after this job. The next build workflow must perform acquisition and the subsequent UE4.19 engine/project build steps in the same job (or explicitly transfer a durable verified cache); do not assume these dependencies remain available in the next run. Before launching the long build, inspect/prepare the UE4.19 Linux host toolchain because the earlier host inspection found Ubuntu 22.04 lacks the expected clang-5.0/lld-5.0 packages.
 
 `master` unchanged; PR #1 unmerged; Path B not started; no paid service used.
+
+
+## 81. UE4.19 Linux native toolchain inspection extended — 2026-12-24
+
+Epic's official UE 4.27 Linux cross-compilation documentation lists UE 4.19/4.20 as using toolchain v11 based on Clang 5.0.0, and identifies the corresponding legacy installer package. The official UE4.19 release notes independently list Linux `v11_clang-5.0.0-centos7`. These references establish the expected toolchain version, but the Windows cross-compilation package must not be mistaken for the native Linux host compiler environment. Sources: https://dev.epicgames.com/documentation/unreal-engine/crosscompiling-for-linux?application_version=4.27 and https://www.unrealengine.com/blog/unreal-engine-4-19-released?lang=en-US.
+
+To resolve the native-host question, `.github/workflows/ue419-linux-host-inspection.yml` was extended in commit `8a161fe64b5c188277cb470f0b222f6272304d02` to print UE4.19's Linux Setup.sh/toolchain scripts, extract official toolchain URLs from source, probe those endpoints, and inspect Ubuntu 22.04 package availability. Run: [51549602163](https://github.com/h94687820/DarkLab-port/actions/runs/51549602163), job `159318108875`.
+
+At report update time this inspection was still running. No native Linux toolchain archive has yet been downloaded or installed, and no engine build has started. Next action is to review its output and identify the exact supported native compiler acquisition method before constructing the combined build job.
