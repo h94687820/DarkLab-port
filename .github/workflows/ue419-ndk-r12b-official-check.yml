@@ -1,0 +1,78 @@
+name: UE 4.19 Official NDK r12b Package Check
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-ndk-r12b-official-check.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-ndk-r12b:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - name: Check runner capacity
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          FREE_KB="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          if [ "$FREE_KB" -lt 10485760 ]; then
+            echo "Insufficient free disk; require at least 10 GiB."
+            exit 1
+          fi
+          echo "RUNNER_DISK_GUARD=PASS"
+
+      - name: Download official Google NDK r12b and verify checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          URL="https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip"
+          EXPECTED="170a119bfa0f0ce5dc932405eaa3a7cc61b27694"
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 900 "$URL" -o ndk-r12b.zip
+          ACTUAL="$(sha1sum ndk-r12b.zip | awk '{print $1}')"
+          echo "NDK_ARCHIVE_BYTES=$(stat -c%s ndk-r12b.zip)"
+          echo "NDK_SHA1_ACTUAL=$ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "NDK_CHECKSUM=FAIL"
+            exit 1
+          fi
+          echo "NDK_CHECKSUM=PASS"
+
+      - name: Inspect legacy UE 4.19 toolchain layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          unzip -q ndk-r12b.zip -d ndk-unpacked
+          NDK_DIR="$(find ndk-unpacked -mindepth 1 -maxdepth 1 -type d | head -n1)"
+          test -n "$NDK_DIR"
+          echo "NDK_ROOT_DIR=$NDK_DIR"
+          for path in \
+            "toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-g++" \
+            "toolchains/aarch64-linux-android-4.9/prebuilt/linux-x86_64/bin/aarch64-linux-android-g++" \
+            "sources/cxx-stl/gnu-libstdc++/4.9/include" \
+            "platforms/android-21/arch-arm/usr/include" \
+            "platforms/android-21/arch-arm64/usr/include" \
+            "sources/android/native_app_glue" \
+            "sources/android/cpufeatures"; do
+            if [ -e "$NDK_DIR/$path" ]; then
+              echo "FOUND=$path"
+            else
+              echo "MISSING=$path"
+            fi
+          done
+          test -x "$NDK_DIR/toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-g++"
+          test -x "$NDK_DIR/toolchains/aarch64-linux-android-4.9/prebuilt/linux-x86_64/bin/aarch64-linux-android-g++"
+          test -d "$NDK_DIR/sources/cxx-stl/gnu-libstdc++/4.9/include"
+          test -d "$NDK_DIR/platforms/android-21/arch-arm/usr/include"
+          test -d "$NDK_DIR/platforms/android-21/arch-arm64/usr/include"
+          test -d "$NDK_DIR/sources/android/native_app_glue"
+          test -d "$NDK_DIR/sources/android/cpufeatures"
+          echo "RESULT=NDK_R12B_LAYOUT_COMPATIBILITY_PASS"
