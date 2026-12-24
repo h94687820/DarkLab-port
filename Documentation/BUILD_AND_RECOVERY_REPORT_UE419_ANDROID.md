@@ -1568,3 +1568,18 @@ Next controlled test:
 5. Do not modify the committed source tree or DarkLab files; use the release manifest only in the disposable runner workspace.
 
 No dependency payload pack has yet been acquired. No engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
+
+
+## 59. Official release Pack schema inspection queued — 2026-12-24
+
+After the successful source/release comparison, a read-only workflow was added to inspect the first five Pack records in Epic's official 4.19.0 release manifest, including their attributes and child fields. This is needed to construct one exact test URL from the manifest rather than guessing the CDN path.
+
+- Workflow: `.github/workflows/ue419-release-manifest-inspection.yml`
+- Commit: `6d7b8b14f10eef9cef75a90180e68c77ca710e67`
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51542901184
+- Job: `159295896073`
+- Status at report update: queued.
+
+No pack URL or payload request has been attempted yet. Once the schema is confirmed, the next test will request a small byte range from exactly one pack, then (only if reachable) download and verify that one pack's hash. The official manifest is still used only as a temporary runner artifact; no committed source file is changed.
+
+No dependency payload pack acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
