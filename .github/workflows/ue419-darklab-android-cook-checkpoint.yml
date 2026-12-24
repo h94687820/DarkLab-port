@@ -123,6 +123,29 @@ jobs:
           REMAINING="$(grep -c '^Add ' "$RUNNER_TEMP/gitdeps-postcheck.log" || true)"
           echo "REMAINING_MISSING_PATHS=$REMAINING"
           test "$REMAINING" -eq 0
+
+          echo "=== Verify UAT launcher survived dependency restoration ==="
+          UAT_REL="Engine/Build/BatchFiles/RunUAT.sh"
+          echo "UAT_GIT_ENTRY:"
+          git ls-tree HEAD -- "$UAT_REL"
+          echo "UAT_GIT_BLOB_SIZE=$(git cat-file -s "HEAD:$UAT_REL")"
+          if [ ! -s "$UAT_REL" ]; then
+            echo "UAT_MISSING_AFTER_GITDEPS_RESTORE; restoring exact tracked blob"
+            git checkout HEAD -- "$UAT_REL" || true
+          fi
+          if [ ! -s "$UAT_REL" ]; then
+            mkdir -p "$(dirname "$UAT_REL")"
+            git show "HEAD:$UAT_REL" > "$UAT_REL"
+          fi
+          test -s "$UAT_REL"
+          EXPECTED_UAT_SHA="$(git show "HEAD:$UAT_REL" | sha256sum | awk '{print $1}')"
+          ACTUAL_UAT_SHA="$(sha256sum "$UAT_REL" | awk '{print $1}')"
+          echo "UAT_EXPECTED_SHA256=$EXPECTED_UAT_SHA"
+          echo "UAT_ACTUAL_SHA256=$ACTUAL_UAT_SHA"
+          test "$EXPECTED_UAT_SHA" = "$ACTUAL_UAT_SHA"
+          echo "UAT_FILE_SIZE=$(stat -c %s "$UAT_REL")"
+          echo "RESULT=UE419_UAT_LAUNCHER_PRESENT_AND_VERIFIED"
+
           echo "RESULT=DARKLAB_ANDROID_ENGINE_DEPENDENCIES_READY"
 
           echo "=== Download and verify official LLVM Clang 5.0.0 for Linux host UBT ==="
