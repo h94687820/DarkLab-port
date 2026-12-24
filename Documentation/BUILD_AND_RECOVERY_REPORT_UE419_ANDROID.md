@@ -1141,3 +1141,20 @@ Safety and limits:
 - Do not run the real downloader, `Setup.sh`, `UpdateDeps.sh`, or `--all` until the corrected path-to-manifest mapping and pack-size totals are checked.
 - This remains an inventory-only result; no UE engine build, DarkLab project build, cook, APK, installation, or phone test has occurred.
 - No paid service used; `master` remains unchanged and PR #1 remains unmerged.
+
+## 42. Full-source inventory parser timestamp issue — 2026-12-24
+
+The corrected inventory workflow completed successfully at the GitHub Actions level:
+https://github.com/h94687820/DarkLab-port/actions/runs/51536728402
+Job ID: `159275677099`.
+
+However, inspection of the raw log showed that GitHub Actions prefixes each output line with a timestamp. The inventory parser anchored its regular expression at the beginning of the line, so it failed to recognize the `Add ...` records and incorrectly printed zero paths and zero bytes. **Those zero totals are invalid and must not be used.**
+
+The raw log confirms the dry-run output itself is present, with lines such as `Add .tgitconfig` and `Add Engine/Binaries/DotNET/AgentInterface.dll`. The dry-run still completed with exit code 0 and did not download Epic dependency payloads.
+
+Correction:
+- Updated the parser to search for the `Add ` token after the timestamp prefix rather than requiring it at column zero.
+- Workflow fix commit: `4386f683eb9c753d19b8a777305fb9f4902a404f`.
+- A new run is triggered by this workflow change. Its parsed path/blob/pack counts must be inspected before reporting any dependency size.
+
+Safety unchanged: no actual Epic dependency downloads, no Setup.sh, no UpdateDeps.sh, no --all, no engine/project build, no APK, and no device test. Master and PR #1 remain untouched; no paid services.
