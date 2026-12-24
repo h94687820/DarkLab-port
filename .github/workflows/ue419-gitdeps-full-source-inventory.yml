@@ -79,9 +79,9 @@ jobs:
           log=sys.argv[1]
           paths=[]
           for line in open(log,errors='replace'):
-              line=re.sub(r'\x1b\\[[0-9;]*m','',line).strip()
-              m=re.search(r'\\bAdd\\s+(.+?)\\s*
-              if m: paths.append(m.group(1))
+              line=re.sub(r'\x1b\\[[0-9;]*m','',line)
+              if ' Add ' in line:
+                  paths.append(line.split(' Add ',1)[1].strip())
           paths=list(dict.fromkeys(paths))
           root=ET.parse('Engine/Build/Commit.gitdeps.xml').getroot()
           files={x.attrib['Name']:x.attrib['Hash'] for x in root.find('Files') or []}
