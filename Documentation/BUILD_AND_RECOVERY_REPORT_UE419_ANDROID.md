@@ -1191,3 +1191,33 @@ The first parser correction was serialized with a truncated Python line, so GitH
 The latest failed workflow was inspected directly. The parser line itself was valid, but stale duplicated Python code remained appended after the workflow's final shell commands (outside the `run: |` block). This made the YAML invalid, so GitHub created no inventory job. The associated Free Runner check was cancelled and is not the inventory result.
 
 Removed the duplicated trailing block and retained the complete workflow through its final result marker in commit `1876c734451881b31dfb5f9112d1d0b30d6d5b3c`. This is a structural YAML repair; the next run must still prove the inventory parser returns a nonzero path count and maps all required manifest records. No Epic dependency payloads were downloaded.
+
+
+## 43. Full-source GitDependencies inventory successfully parsed — 2026-12-24
+
+Successful run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51539486096
+Job ID: `159284677008`
+Workflow commit: `1876c734451881b31dfb5f9112d1d0b30d6d5b3c`
+Final markers:
+- `RESULT=FULL_SOURCE_DEPENDENCY_SIZE_INVENTORY_PASS`
+- `RESULT=UE419_FULL_SOURCE_DRY_RUN_COMPLETE`
+
+The workflow YAML now parses and the inventory job completed successfully on Ubuntu 22.04.5. The complete Epic UE 4.19.0-release tracked source checkout was present (1,189,698,525 bytes, reported as 1.4G). Official Google NDK r12b was downloaded to the ephemeral runner and its SHA-1 matched the verified value `170a119bfa0f0ce5dc932405eaa3a7cc61b27694`. Mono/xbuild compiled GitDependencies, and the full-source `--dry-run` exited 0.
+
+Corrected, nonzero inventory:
+- Unique Add paths: **29,916**.
+- Manifest-matched paths: **29,916**; unmatched: **0**.
+- Unique required Blob records: **19,873**; missing Blob records: **0**.
+- Unique required Packs: **1,906**; missing Pack records: **0**.
+- Logical Blob bytes: **16,750,692,145 bytes (15.6 GiB)**.
+- Required compressed Pack bytes: **5,863,244,144 bytes (5.461 GiB)**.
+- Required uncompressed Pack bytes: **17,178,843,193 bytes**.
+- Path categories: Android segment **1,275**, Linux segment **698**, ThirdParty segment **7,024**.
+- Top-level paths: Engine 28,846; Samples 526; Templates 517; FeaturePacks 26; .tgitconfig 1.
+
+This is a complete-source inventory of GitDependencies' current Linux dry-run selection (which excludes Win32, Win64, and Mac). It is **not** an Android-only download estimate: path categories overlap, and the 5.461 GiB compressed total includes all selected paths, including engine/editor/host and other assets. The Android-on-Linux subset still needs to be isolated and checked against the actual UBT/UAT/cook/package requirements before choosing any download plan.
+
+No Epic GitDependencies payload packs were downloaded. NDK r12b and build tools existed only on the ephemeral runner. No Setup.sh, UpdateDeps.sh, --all, real GitDependencies downloader, engine compilation, project build, cook, APK packaging, installation, or phone test was performed. No paid service was used; master remains unchanged and PR #1 remains unmerged.
+
+Next safe task: derive a conservative Android-on-Linux dependency subset from the successful inventory and source/build-tool requirements, then calculate its exact pack total. Do not start actual dependency downloads until that subset and resource budget are reviewed.
