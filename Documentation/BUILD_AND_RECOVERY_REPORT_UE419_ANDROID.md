@@ -250,3 +250,23 @@ It inspects runner packages, engine files, LFS pointers, and submodules without 
 | Full engine build | Not started |
 | Android APK | Not built |
 | Real-device test | Not performed |
+
+
+## 11. Historical Epic Android toolchain evidence (official documentation)
+
+A further documentation check corrected an earlier uncertainty about the NDK version:
+
+- Epic's Unreal Engine 4.20 release notes explicitly state that UE 4.19 used **Android NDK 12b**, with CodeWorks for Android **1R6u1**. Source: https://www.unrealengine.com/blog/unreal-engine-4-20-released
+- Epic's Android-on-Linux quick-start documentation states that CodeWorks for Android 1R6u1 was bundled with Unreal Engine 4 from 4.16 onward and instructs users to install **JDK 8**. Source: https://dev.epicgames.com/documentation/unreal-engine/android-on-linux-quick-start?application_version=4.27
+- These references support NDK 12b + CodeWorks 1R6u1 + JDK 8 as the historical compatibility target to investigate for UE 4.19. They do not yet prove that the archived installer can be downloaded and run successfully on Ubuntu 26.04 or within GitHub Actions.
+
+This supersedes the earlier wording that the NDK version was wholly unknown. The exact historical target is now documented, but practical installation and compatibility remain untested.
+
+### New workflow for the next verification step
+`.github/workflows/ue419-codeworks-r12b-package-check.yml`
+
+This workflow inspects the UE 4.19 source tree for bundled AndroidWorks/CodeWorks installers, setup scripts, download references, and version metadata. It deliberately does **not** execute installers or download SDK/NDK packages.
+
+Run URL (workflow page):
+https://github.com/h94687820/DarkLab-port/actions/workflows/ue419-codeworks-r12b-package-check.yml
+
