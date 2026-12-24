@@ -1852,3 +1852,15 @@ Correction:
 - Corrected workflow commit: `f863f01fb9a0bef692b92e0cb9db5d406f73473d`.
 
 The earlier run triggered from the pre-correction commit is not considered a valid acquisition test. The corrected push triggers a fresh run; only that run's logs will determine whether the ten-pack test passes. No bulk dependency download has been performed.
+
+
+## 77. Corrected controlled acquisition run active — 2026-12-24
+
+The first test run from commit `156b04ca54ada48f7d951cc5cbd86fbb872fa619` (run `51547070697`) failed before the pack test because the escaped GitHub secret expression left `UE_SOURCE_TOKEN` unavailable; Git then could not authenticate to the Epic source repository. No dependency pack was downloaded in that failed attempt.
+
+After correcting expression escaping in commit `f863f01fb9a0bef692b92e0cb9db5d406f73473d`, a fresh run started:
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51547125387
+- Job: `159309910915`
+- Status at report update: in progress.
+
+This is the only run to evaluate for the ten-pack acquisition test. Its final result must show ten `PACK_VERIFIED` records and the terminal marker `RESULT=TEN_OFFICIAL_PACKS_DOWNLOADED_AND_VERIFIED` before the controlled test is considered successful. No bulk acquisition is authorized yet.
