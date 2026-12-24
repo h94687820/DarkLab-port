@@ -1864,3 +1864,23 @@ After correcting expression escaping in commit `f863f01fb9a0bef692b92e0cb9db5d40
 - Status at report update: in progress.
 
 This is the only run to evaluate for the ten-pack acquisition test. Its final result must show ten `PACK_VERIFIED` records and the terminal marker `RESULT=TEN_OFFICIAL_PACKS_DOWNLOADED_AND_VERIFIED` before the controlled test is considered successful. No bulk acquisition is authorized yet.
+
+
+## 78. Controlled ten-pack official acquisition passed — 2026-12-24
+
+Workflow run: [51547125387](https://github.com/h94687820/DarkLab-port/actions/runs/51547125387)  
+Job: `159309910915` — success.
+
+The corrected workflow selected ten unique packs from the official Epic `4.19.0-release` Linux + Android dependency set and downloaded all ten from the manifest's official CDN BaseUrl. The logs contain ten `PACK_VERIFIED` records and the terminal marker `RESULT=TEN_OFFICIAL_PACKS_DOWNLOADED_AND_VERIFIED`.
+
+For every pack, all checks passed:
+- Downloaded compressed byte count matched manifest `CompressedSize`.
+- Gzip decompression succeeded.
+- Expanded byte count matched manifest `Size`.
+- SHA-1 of the decompressed payload matched the manifest Pack hash.
+
+Test batch totals: 5,062,645 compressed bytes and 17,606,977 expanded bytes. The runner ended with 81 GiB available disk. This proves that the official CDN is currently serving the tested objects and that the acquisition/hash-verification path works. It does not yet prove all 2,781 packs are downloadable.
+
+Next step: begin full acquisition of the 2,781 selected Linux + Android packs (6.108 GiB compressed; 17.981 GiB expanded) using the official release manifest and GitDependencies' own verification. The ten-pack test files were intentionally removed after verification; only its selection/log artifact was retained.
+
+No full dependency set downloaded yet; no engine build, project build/cook, APK, installation, or phone test. master unchanged; PR #1 unmerged; Path B not started; no paid service used.
