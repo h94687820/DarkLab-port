@@ -480,3 +480,57 @@ The workflow:
 
 ### Status
 The package's official source, expected size, and checksum are verified from Google's published archive index. The actual download, checksum match, and required directory layout have **not yet been validated by Actions**; that is the purpose of the newly added workflow. SDK platform 26, Build Tools compatibility, Java 8, and host Linux compatibility remain separate checks.
+
+
+## 19. Official NDK r12b downloaded and verified successfully on GitHub Actions — 2026-12-24
+
+Workflow:
+`.github/workflows/ue419-ndk-r12b-official-check.yml`
+
+Run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51532303560
+
+Job ID: `159261276995`
+Run conclusion: **success**
+Runner: GitHub-hosted Ubuntu 22.04.5 LTS
+Disk before download: 86 GB available.
+
+### Actual download result
+The runner downloaded the archive directly from Google's official endpoint:
+`https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip`
+
+Verified:
+- Actual archive size: `755551010` bytes.
+- Actual SHA-1: `170a119bfa0f0ce5dc932405eaa3a7cc61b27694`.
+- Published SHA-1 matched exactly.
+- `NDK_CHECKSUM=PASS`.
+
+Download completed in approximately 10 seconds on this runner. No manual upload from the user was needed. The package was downloaded and extracted only on the ephemeral GitHub Actions runner; it was not uploaded into the Git repository or retained as a workflow artifact. The runner workspace is ephemeral and the downloaded archive is not a permanent asset.
+
+### Legacy UE 4.19 layout result
+All checked paths were present:
+- ARMv7 GCC 4.9 executable:
+  `toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-g++`
+- ARM64 GCC 4.9 executable:
+  `toolchains/aarch64-linux-android-4.9/prebuilt/linux-x86_64/bin/aarch64-linux-android-g++`
+- GNU STL 4.9 headers:
+  `sources/cxx-stl/gnu-libstdc++/4.9/include`
+- Android API 21 ARM sysroot:
+  `platforms/android-21/arch-arm/usr/include`
+- Android API 21 ARM64 sysroot:
+  `platforms/android-21/arch-arm64/usr/include`
+- `sources/android/native_app_glue`
+- `sources/android/cpufeatures`
+
+Final workflow marker:
+`RESULT=NDK_R12B_LAYOUT_COMPATIBILITY_PASS`
+
+### Conclusion
+This is the first fully verified acquisition of the correct legacy NDK package on the free GitHub-hosted runner. It proves the download source, checksum, archive integrity, and presence of the specific GCC 4.9 / GNU STL / API 21 layout expected by the UE 4.19 legacy Android toolchain inspection.
+
+It does **not** yet prove a complete Unreal Engine 4.19 Android build. Remaining work includes Android SDK API 26 and Build Tools, Java 8, UE4.19 host Linux compatibility, engine setup/dependencies, and an actual compile/package test.
+
+### Reproducibility note
+For future game packaging projects, prefer downloading large official SDK/NDK archives directly inside a temporary CI runner, verifying the published checksum, extracting and validating required paths, and avoiding transfer through chat or manual upload. Preserve exact package URL, byte size, checksum, runner image, validation paths, and workflow run link in the project report.
+
+No game source, project configuration, `master`, or PR #1 was changed by this validation.
