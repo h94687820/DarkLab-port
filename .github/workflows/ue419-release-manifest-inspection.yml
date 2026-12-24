@@ -73,6 +73,16 @@ jobs:
           set -e
           echo "GITDEPENDENCIES_DRYRUN_EXIT=$STATUS"
           test "$STATUS" -eq 0
+          echo "=== Inspect official manifest record relationships for exact pack accounting ==="
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root=ET.parse('Engine/Build/Commit.gitdeps.xml').getroot()
+          for section in list(root):
+              print('SECTION',section.tag,'ATTRS',section.attrib,'COUNT',len(list(section)))
+              for item in list(section)[:3]:
+                  print('ITEM',item.tag,'ATTRS',item.attrib,'CHILDREN',[(x.tag,x.attrib,(x.text or '')[:80]) for x in list(item)[:4]])
+          print('ROOT_CHILDREN',[(x.tag,x.attrib) for x in list(root)])
+          PY
           echo "=== Disk and dry-run summary ==="
           df -h "$RUNNER_TEMP"
           grep -Ei 'Add |download|pack|blob|dry.run|files' "$RUNNER_TEMP/gitdeps-official-dryrun.log" | tail -n 120 || true
