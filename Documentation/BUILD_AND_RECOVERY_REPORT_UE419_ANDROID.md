@@ -1769,3 +1769,16 @@ Correction:
 Corrected workflow commit: `eacb086c0c510e58462ba4cc60391023a0392aa2`. A fresh run is triggered by this commit; its result must show non-zero selected paths, pack counts, and byte totals before proceeding.
 
 No bulk dependency packs downloaded; no engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 72. Follow-up run blocked by workflow validation — 2026-12-24
+
+The zero-path guard correctly prevented the first parser defect from being accepted as a valid size. Subsequent correction attempts did not reach a runner job (GitHub Actions reports failure with no jobs), so they have not produced a trustworthy total. The workflow file is being treated as invalid before job execution; no new dependency downloads occurred.
+
+Current state:
+- Official XML mapping is understood.
+- The previous apparent zero-byte result is invalid and discarded.
+- Exact selected pack size is still unknown.
+- No bulk dependency pack downloaded.
+
+Do not proceed to bulk acquisition until a valid workflow run reports non-zero selected paths and packs, zero missing File/Blob/Pack mappings, and exact compressed/expanded byte totals. No engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
