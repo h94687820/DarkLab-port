@@ -1,0 +1,317 @@
+name: UE 4.19 DarkLab Android Cook from saved checkpoints
+
+on:
+  workflow_dispatch:
+    inputs:
+      checkpoint_run_id:
+        description: "Successful Android compile and Gradle checkpoint run"
+        required: true
+        default: "51629940232"
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  cook-from-checkpoint:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout DarkLab Android project and restore LFS assets
+        uses: actions/checkout@v4
+        with:
+          ref: fix/path-a-android-safety
+          lfs: true
+      - name: Verify project assets and runner capacity
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h /
+          du -sh .
+          LFS_COUNT="$(git lfs ls-files | wc -l)"
+          echo "PROJECT_LFS_FILE_COUNT=$LFS_COUNT"
+          test "$LFS_COUNT" -gt 0
+          if git lfs ls-files -n | while IFS= read -r f; do [ -f "$f" ] || echo "$f"; done | grep -q .; then
+            echo "ERROR: missing LFS payload"
+            exit 1
+          fi
+          if grep -RIl '^version https://git-lfs.github.com/spec/v1' Content Config Source 2>/dev/null | grep -q .; then
+            echo "ERROR: unresolved LFS pointer remains in project content"
+            exit 1
+          fi
+          echo "RESULT=DARKLAB_ANDROID_PROJECT_LFS_READY"
+      - name: Restore UE 4.19 source, Android toolchain, dependencies, and host compiler
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        shell: bash
+        run: |
+          set +x
+          set -euo pipefail
+          test -n "${UE_SOURCE_TOKEN:-}"
+          sudo apt-get update
+          sudo apt-get install -y mono-devel mono-xbuild build-essential libtinfo5 libncurses5 xz-utils unzip
+          mkdir -p "$RUNNER_TEMP/ue419"
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w0)"
+          cd "$RUNNER_TEMP/ue419"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+          echo "UE_SOURCE_COMMIT=$(git rev-parse HEAD)"
+
+          echo "=== Apply verified temporary modern-glibc compatibility fixes ==="
+          LEGACY_HEADER="Engine/Source/Runtime/Core/Public/Linux/LinuxSystemIncludes.h"
+          test -f "$LEGACY_HEADER"
+          grep -n 'sys/sysctl.h' "$LEGACY_HEADER"
+          sed -i 's|^[[:space:]]*#include <sys/sysctl.h>|// UE 4.19 compatibility: removed from modern glibc|g' "$LEGACY_HEADER"
+          if grep -q '^[[:space:]]*#include <sys/sysctl.h>' "$LEGACY_HEADER"; then exit 1; fi
+          THREAD_HEADER="Engine/Source/Runtime/Core/Public/Linux/LinuxPlatformRunnableThread.h"
+          python3 - "$THREAD_HEADER" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          old = "CrashHandlerStackSize = SIGSTKSZ + 192 * 1024"
+          new = "CrashHandlerStackSize = 8192 + 192 * 1024"
+          if s.count(old) != 1:
+              raise SystemExit(f"Expected exactly one legacy expression, found {s.count(old)}")
+          p.write_text(s.replace(old, new))
+          PY
+          grep -F 'CrashHandlerStackSize = 8192 + 192 * 1024' "$THREAD_HEADER"
+          echo "RESULT=UE419_LINUX_HOST_COMPATIBILITY_PATCHES_APPLIED"
+
+          echo "=== Install and verify Android NDK r12b ==="
+          curl -fLsS --retry 3 https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip -o "$RUNNER_TEMP/ndk-r12b.zip"
+          echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  $RUNNER_TEMP/ndk-r12b.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/ndk-r12b.zip" -d "$RUNNER_TEMP"
+          export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
+          test -x "$NDKROOT/toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-g++"
+          test -x "$NDKROOT/toolchains/aarch64-linux-android-4.9/prebuilt/linux-x86_64/bin/aarch64-linux-android-g++"
+          test -d "$NDKROOT/platforms/android-21/arch-arm"
+          test -d "$NDKROOT/platforms/android-21/arch-arm64"
+          echo "NDKROOT=$NDKROOT" >> "$GITHUB_ENV"
+          echo "RESULT=ANDROID_NDK_R12B_READY"
+
+          echo "=== Retrieve official Epic release dependency manifest ==="
+          curl -fsSL -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.19.0-release" -o "$RUNNER_TEMP/release.json"
+          ASSET_ID="$(python3 -c "import json; d=json.load(open('$RUNNER_TEMP/release.json')); print(next(x['id'] for x in d['assets'] if x['name']=='Commit.gitdeps.xml'))")"
+          curl -fLsS -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/octet-stream" "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" -o Engine/Build/Commit.gitdeps.xml
+          unset UE_SOURCE_TOKEN
+
+          echo "=== Build GitDependencies ==="
+          PROJECT="$(find Engine/Source/Programs/GitDependencies -maxdepth 3 -name '*.csproj' -print -quit)"
+          xbuild "$PROJECT" /verbosity:minimal /p:Configuration=Development
+          EXE="$(find Engine/Source/Programs/GitDependencies -type f -iname 'GitDependencies.exe' -print -quit)"
+          test -n "$EXE"
+
+          echo "=== Restore complete selected Linux + Android dependencies ==="
+          df -h "$RUNNER_TEMP"
+          AVAILABLE_KB="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          test "$AVAILABLE_KB" -gt 35000000
+          set +e
+          mono "$EXE" --root="$PWD" 2>&1 | tee "$RUNNER_TEMP/gitdeps-acquisition.log"
+          ACQUIRE_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$ACQUIRE_STATUS" -ne 0 ]; then exit "$ACQUIRE_STATUS"; fi
+          mono "$EXE" --root="$PWD" --dry-run 2>&1 | tee "$RUNNER_TEMP/gitdeps-postcheck.log"
+          REMAINING="$(grep -c '^Add ' "$RUNNER_TEMP/gitdeps-postcheck.log" || true)"
+          echo "REMAINING_MISSING_PATHS=$REMAINING"
+          test "$REMAINING" -eq 0
+          echo "RESULT=DARKLAB_ANDROID_ENGINE_DEPENDENCIES_READY"
+
+          echo "=== Download and verify official LLVM Clang 5.0.0 for Linux host UBT ==="
+          cd "$RUNNER_TEMP/ue419"
+          curl -fL --retry 3 https://releases.llvm.org/5.0.0/clang+llvm-5.0.0-linux-x86_64-ubuntu16.04.tar.xz -o llvm50.tar.xz
+          echo "171968549a12d8cf1e308004a1c31450f663359731e1524b952665f80149284b  llvm50.tar.xz" | sha256sum -c -
+          mkdir llvm50
+          tar -xJf llvm50.tar.xz -C llvm50
+          CLANG_BIN="$(find llvm50 -maxdepth 6 \( -type f -o -type l \) -path '*/bin/clang' -print -quit)"
+          test -n "$CLANG_BIN"
+          LLVM_ROOT="$(cd "$(dirname "$(dirname "$CLANG_BIN")")" && pwd)"
+          echo "$LLVM_ROOT/bin" >> "$GITHUB_PATH"
+          echo "LLVM_ROOT=$LLVM_ROOT" >> "$GITHUB_ENV"
+          echo "RESULT=UE419_HOST_CLANG50_READY"
+      - name: Set up JDK 17 for current Android command-line tools
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          architecture: x64
+      - name: Install Android SDK API 26 and Build Tools 26.0.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools" "$RUNNER_TEMP/android-cli"
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 --output "$RUNNER_TEMP/android-cli/commandlinetools.zip" https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $RUNNER_TEMP/android-cli/commandlinetools.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/android-cli/commandlinetools.zip" -d "$RUNNER_TEMP/android-cli/unpacked"
+          mv "$RUNNER_TEMP/android-cli/unpacked/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.android"
+          touch "$HOME/.android/repositories.cfg"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          echo "=== Diagnose Android SDK manager runtime ==="
+          java -version
+          "$SDKMANAGER" --version
+          echo "=== Accept Android SDK licenses (retain diagnostic output) ==="
+          set +e
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses 2>&1 | tee "$RUNNER_TEMP/sdkmanager-licenses.log"
+          PIPE_RESULTS=("${PIPESTATUS[@]}")
+          set -o pipefail
+          set -e
+          SDKMANAGER_STATUS="${PIPE_RESULTS[1]}"
+          echo "SDKMANAGER_LICENSES_EXIT_CODE=$SDKMANAGER_STATUS"
+          if [ "$SDKMANAGER_STATUS" -ne 0 ]; then
+            echo "ERROR: sdkmanager license acceptance failed; see sdkmanager-licenses.log"
+            exit "$SDKMANAGER_STATUS"
+          fi
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-26" "build-tools;26.0.2" "platform-tools"
+          test -f "$SDK_ROOT/platforms/android-26/android.jar"
+          test -x "$SDK_ROOT/build-tools/26.0.2/aapt"
+          test -x "$SDK_ROOT/build-tools/26.0.2/zipalign"
+          # UE 4.19's AndroidAARHandler enumerates SDK_ROOT/extras unconditionally.
+          # Modern command-line SDK installs may omit this legacy directory entirely.
+          mkdir -p "$SDK_ROOT/extras"
+          test -d "$SDK_ROOT/extras"
+          echo "RESULT=UE419_LEGACY_ANDROID_SDK_LAYOUT_READY"
+          echo "RESULT=ANDROID_SDK_API26_READY"
+      - name: Set up JDK 8 for UE 4.19 legacy Android packaging
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          architecture: x64
+
+      - name: Restore verified Android compile checkpoint (no DarkLab Android recompile)
+        uses: actions/download-artifact@v4
+        with:
+          name: darklab-android-compile-checkpoint
+          path: .
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.checkpoint_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore saved Gradle packaging checkpoint for later payload integration
+        uses: actions/download-artifact@v4
+        with:
+          name: darklab-android-gradle-checkpoint
+          path: Intermediate/Android/APK/gradle
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.checkpoint_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Validate both restored checkpoints and Unreal Automation Tool
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$GITHUB_WORKSPACE/DarkLab.uproject"
+          test -f "$RUNNER_TEMP/ue419/Engine/Build/BatchFiles/RunUAT.sh"
+          test -f "$RUNNER_TEMP/ue419/Engine/Build/BatchFiles/Linux/Build.sh"
+          test -d "$GITHUB_WORKSPACE/Binaries/Android"
+          SO_COUNT="$(find "$GITHUB_WORKSPACE/Binaries/Android" -type f -name '*.so' -size +0c | wc -l)"
+          echo "RESTORED_ANDROID_NATIVE_LIBRARIES=$SO_COUNT"
+          test "$SO_COUNT" -gt 0
+          GRADLE_ROOT="$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle"
+          test -f "$GRADLE_ROOT/gradlew"
+          test -f "$GRADLE_ROOT/build.gradle"
+          test -d "$GRADLE_ROOT/app"
+          GRADLE_SO_COUNT="$(find "$GRADLE_ROOT" -type f -name '*.so' -size +0c | wc -l)"
+          echo "RESTORED_GRADLE_NATIVE_LIBRARIES=$GRADLE_SO_COUNT"
+          test "$GRADLE_SO_COUNT" -gt 0
+          echo "=== Saved checkpoint metadata ==="
+          find "$GITHUB_WORKSPACE/artifacts/compile-checkpoint" -maxdepth 2 -type f -print 2>/dev/null || true
+          echo "RESULT=ANDROID_COMPILE_AND_GRADLE_CHECKPOINTS_RESTORED_AND_VALIDATED"
+
+      - name: Build only the Linux UE4Editor-Cmd host required for cooking
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ue419/Engine"
+          test "$(readlink -f "$(command -v clang)")" = "$(readlink -f "$LLVM_ROOT/bin/clang")"
+          clang --version | grep -q "^clang version 5\.0\.0"
+          EDITOR_CMD="$RUNNER_TEMP/ue419/Engine/Binaries/Linux/UE4Editor-Cmd"
+          if [ ! -x "$EDITOR_CMD" ]; then
+            echo "UE4Editor-Cmd is absent; build the Linux host editor target only."
+            set +e
+            Engine/Build/BatchFiles/Linux/Build.sh UE4Editor Linux Development -project="$GITHUB_WORKSPACE/DarkLab.uproject" -NoHotReloadFromIDE 2>&1 | tee "$RUNNER_TEMP/ue419-editor-build.log"
+            EDITOR_STATUS=${PIPESTATUS[0]}
+            set -e
+            echo "UE419_EDITOR_HOST_BUILD_EXIT_CODE=$EDITOR_STATUS"
+            test "$EDITOR_STATUS" -eq 0
+          else
+            echo "Existing UE4Editor-Cmd found; reusing it."
+          fi
+          test -x "$EDITOR_CMD"
+          echo "RESULT=UE419_EDITOR_CMD_READY"
+
+      - name: Cook and stage Android content using saved Android target outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ue419/Engine"
+          export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
+          test -f "$GITHUB_WORKSPACE/DarkLab.uproject"
+          test -x "$RUNNER_TEMP/ue419/Engine/Binaries/Linux/UE4Editor-Cmd"
+          test -d "$GITHUB_WORKSPACE/Binaries/Android"
+          echo "=== UAT cook/stage only; explicitly skip Android target build and APK packaging ==="
+          set +e
+          bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun \
+            -project="$GITHUB_WORKSPACE/DarkLab.uproject" \
+            -noP4 -platform=Android -clientconfig=Development \
+            -cook -stage -pak -skipbuild -skippackage \
+            -utf8output -unattended -verbose \
+            2>&1 | tee "$RUNNER_TEMP/darklab-android-cook-stage.log"
+          UAT_STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "DARKLAB_ANDROID_COOK_STAGE_EXIT_CODE=$UAT_STATUS"
+          test "$UAT_STATUS" -eq 0
+          STAGED="$GITHUB_WORKSPACE/Saved/StagedBuilds"
+          test -d "$STAGED"
+          find "$STAGED" -type f \
+            \( -name '*.pak' -o -name '*.obb' -o -name '*.ucas' -o -name '*.utoc' \) \
+            -printf '%p %s bytes\\n' | sort | tee "$RUNNER_TEMP/cooked-payload-inventory.txt"
+          PAK_COUNT="$(find "$STAGED" -type f -name '*.pak' -size +0c | wc -l)"
+          OBB_COUNT="$(find "$STAGED" -type f -name '*.obb' -size +0c | wc -l)"
+          TOTAL_BYTES="$(find "$STAGED" -type f \( -name '*.pak' -o -name '*.obb' \) -printf '%s\\n' | awk '{s+=$1} END {print s+0}')"
+          echo "COOKED_PAK_COUNT=$PAK_COUNT"
+          echo "COOKED_OBB_COUNT=$OBB_COUNT"
+          echo "COOKED_PAYLOAD_BYTES=$TOTAL_BYTES"
+          test "$PAK_COUNT" -gt 0 -o "$OBB_COUNT" -gt 0
+          test "$TOTAL_BYTES" -gt 1048576
+          find "$STAGED" -type f \( -name '*.pak' -o -name '*.obb' \) -print0 | sort -z | xargs -0 sha256sum | tee "$RUNNER_TEMP/cooked-payload-sha256.txt"
+          echo "RESULT=DARKLAB_ANDROID_COOKED_CONTENT_READY"
+
+      - name: Upload cooked content as a persistent checkpoint
+        if: always() && hashFiles('Saved/StagedBuilds/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-android-cooked-content-checkpoint
+          path: |
+            Saved/StagedBuilds/
+            Saved/Cooked/
+            ${{ runner.temp }}/darklab-android-cook-stage.log
+            ${{ runner.temp }}/cooked-payload-inventory.txt
+            ${{ runner.temp }}/cooked-payload-sha256.txt
+          if-no-files-found: warn
+          retention-days: 14
+          compression-level: 0
+
+      - name: Preserve cook and editor diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-darklab-cook-checkpoint-diagnostics
+          path: |
+            ${{ runner.temp }}/ue419-editor-build.log
+            ${{ runner.temp }}/darklab-android-cook-stage.log
+            ${{ runner.temp }}/cooked-payload-inventory.txt
+            ${{ runner.temp }}/cooked-payload-sha256.txt
+          if-no-files-found: ignore
+          retention-days: 7
