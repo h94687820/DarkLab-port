@@ -2414,3 +2414,28 @@ Next validation:
 - If it fails, inspect the next missing dependency and add only evidence-backed mirrors; do not blindly upgrade the old Android build stack.
 
 Status: repository availability is proven; APK packaging and device testing are still pending.
+
+
+## 106. Android Gradle retry blocked by missing Google Play Services AAR — 2026-12-24
+
+Latest run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51585991722
+- Job ID: 159439396883
+- Conclusion: failure during final Gradle packaging retry.
+- All preparation stages passed: project/LFS checkout, UE 4.19 source and selected dependencies, Clang 5.0, NDK r12b, Android SDK API26, JDK17/JDK8, and Gradle environment.
+- UE 4.19 Android target reached the generated Gradle packaging stage after native ARMv7/ARM64 compilation/staging.
+- The AGP 2.2.2 POM/JAR were successfully retrieved and validated from Aliyun.
+- Gradle then failed resolving `com.google.android.gms:play-services-drive:11.0.4`; the missing AAR URL in the error was the Aliyun public mirror path. This shows the Aliyun mirror is not a complete source for Google's Play Services artifacts.
+- Diagnostics artifact ID: 17770560857. No APK was produced.
+- This failure does not establish a Path A runtime failure; Path A has not been tested on-device.
+
+Corrective workflow update:
+- Added Google's Maven endpoint `https://dl.google.com/dl/android/maven2` ahead of Aliyun/Huawei/JCenter in generated Gradle repository declarations. The explicit Maven URL form is used for compatibility with Gradle 2.14.1; no newer `google()` DSL is assumed.
+- Added an exact runtime download and ZIP/AAR integrity check for `play-services-drive:11.0.4` from Google's Maven repository before retrying Gradle.
+- Added a dedicated upload step for `artifacts/DarkLab-Android-Development.apk` when the APK validation path succeeds, so a future successful run will preserve the APK instead of losing it with the ephemeral runner.
+- No AGP/Gradle upgrade, no engine version change, no master modification, no PR merge, and no Path B work.
+
+Next checks:
+- Verify the Google Maven AAR probe succeeds.
+- Confirm Gradle resolves this and any further Google artifacts; fix only the next evidence-backed repository gap.
+- Require `DARKLAB_ANDROID_APK_ASSEMBLED_AND_VALIDATED` and the APK artifact upload before reporting APK success.
