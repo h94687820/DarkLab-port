@@ -1,4 +1,4 @@
-name: UE 4.19 pack hash verification method inspection
+name: UE 4.19 official pack decompressed hash verification
 
 on:
   push:
@@ -11,24 +11,52 @@ permissions:
   contents: read
 
 jobs:
-  inspect-hash:
+  verify-pack:
     runs-on: ubuntu-22.04
     steps:
-      - name: Inspect official hash verification implementation
+      - name: Download one official pack and verify decompressed stream hash
         env:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          AUTH_B64="$(printf '%s' "x-access-token:$UE_SOURCE_TOKEN" | base64 -w0)"
-          git init ue419
-          git -C ue419 remote add origin https://github.com/EpicGames/UnrealEngine.git
-          git -C ue419 config http.extraheader "AUTHORIZATION: basic $AUTH_B64"
-          git -C ue419 fetch --depth=1 --filter=blob:none origin 8e4560b8c22b309e73ff0ce90377742c3dfe13cc
-          unset AUTH_B64 UE_SOURCE_TOKEN
-          P='Engine/Source/Programs/GitDependencies/Program.cs'
-          git -C ue419 show "FETCH_HEAD:$P" > Program.cs
-          echo "HASH_AND_CACHE_IMPLEMENTATION:"
-          grep -n -C 12 -E 'ExpectedHash|HashAlgorithm|SHA1|SHA256|ComputeHash|GetHash|HashStream|ExtractFilesThroughCache' Program.cs | tail -n 260
-          echo "DEPENDENCY_HASH_TYPES:"
-          git -C ue419 grep -n -E 'SHA1|SHA256|ExpectedHash|Pack.Hash|Blob.Hash' FETCH_HEAD -- 'Engine/Source/Programs/GitDependencies/*.cs' | head -n 160
+          curl -fsSL -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.19.0-release" -o release.json
+          ASSET_ID="$(python3 -c "import json; d=json.load(open('release.json')); print(next(x['id'] for x in d['assets'] if x['name']=='Commit.gitdeps.xml'))")"
+          curl -fLsS -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/octet-stream" \
+            "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" -o Commit.gitdeps.xml
+          unset UE_SOURCE_TOKEN
+          readarray -t PACK < <(python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root=ET.parse('Commit.gitdeps.xml').getroot()
+          p=root.find('Packs').findall('Pack')[0]
+          print(root.attrib['BaseUrl']); print(p.attrib['RemotePath'])
+          print(p.attrib['Hash']); print(p.attrib['CompressedSize'])
+          PY
+          )
+          URL="${PACK[0]}/${PACK[1]}/${PACK[2]}"
+          EXPECTED_HASH="${PACK[2]}"
+          EXPECTED_SIZE="${PACK[3]}"
+          curl -fsSL "$URL" -o pack.gz
+          ACTUAL_SIZE="$(stat -c%s pack.gz)"
+          echo "PACK_URL=$URL"
+          echo "COMPRESSED_BYTES=$ACTUAL_SIZE"
+          echo "EXPECTED_COMPRESSED_BYTES=$EXPECTED_SIZE"
+          test "$ACTUAL_SIZE" = "$EXPECTED_SIZE"
+          python3 - <<'PY'
+          import gzip, hashlib
+          expected='00024e0f6f3c194f41fd9d5c3afa1aaa548be42b'
+          h=hashlib.sha1()
+          total=0
+          with gzip.open('pack.gz','rb') as f:
+              while True:
+                  b=f.read(1024*1024)
+                  if not b: break
+                  h.update(b); total+=len(b)
+          actual=h.hexdigest()
+          print('DECOMPRESSED_BYTES='+str(total))
+          print('EXPECTED_UNCOMPRESSED_SHA1='+expected)
+          print('ACTUAL_UNCOMPRESSED_SHA1='+actual)
+          if actual != expected: raise SystemExit('UNCOMPRESSED_HASH_MISMATCH')
+          print('RESULT=OFFICIAL_PACK_DECOMPRESSED_HASH_VERIFIED')
+          PY
