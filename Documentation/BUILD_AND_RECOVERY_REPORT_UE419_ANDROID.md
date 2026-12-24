@@ -2073,3 +2073,25 @@ Commit تصحيح تحقق إصدار Clang: `fe582808d79f6ac83c6d5162dabf184c06
 - التشغيل الأحدث المصحح: [51552989651](https://github.com/h94687820/DarkLab-port/actions/runs/51552989651)، commit `fe582808d79f6ac83c6d5162dabf184c065e4d85`.
 
 وقت الفحص الأولي كان كلاهما في مرحلة استعادة المصدر والاعتماديات؛ لم يبدأ أي منهما بعد خطوة UBT. نعتمد التشغيل الأحدث المصحح لتقييم النتيجة، ولا نعتبر مجرد بدء التشغيل نجاحاً. لا تتوفر سجلات الوظيفة أثناء استمرارها؛ ستتم مراجعة النتيجة والسجل بعد انتهاء المهمة.
+
+
+## 91. UBT bootstrap run failed because Clang PATH was relative; correction prepared — 2026-12-24
+
+Corrected workflow run: [51552989651](https://github.com/h94687820/DarkLab-port/actions/runs/51552989651), job `159329313087`, commit `fe582808d79f6ac83c6d5162dabf184c065e4d85` — **failure**.
+
+The run conclusively passed:
+- Epic UE 4.19.0-release source checkout and NDK r12b setup.
+- Full selected Linux + Android GitDependencies acquisition: 29,915 / 29,915 paths; 6,255.1 / 6,255.1 MiB downloaded.
+- Post-acquisition check: `REMAINING_MISSING_PATHS=0`.
+- Official LLVM 5.0.0 archive SHA-256 validation.
+- Clang 5.0.0, clang++ 5.0.0, and LLD 5.0.0 execution in the preparation step.
+
+**Exact failure:** The compiler archive was extracted under `$RUNNER_TEMP/ue419/llvm50`, but `CLANG_BIN` and `LLVM_ROOT` were derived as relative paths. The workflow wrote the relative `$LLVM_ROOT/bin` to `GITHUB_PATH`. In the following step, after changing directory to `$RUNNER_TEMP/ue419/Engine`, the relative PATH entry no longer pointed to the LLVM directory. The shell therefore selected Ubuntu's default `/usr/bin/clang` (version 14.0.0), and the guard correctly stopped before invoking GenerateProjectFiles/UBT.
+
+This is a workflow path-resolution defect, not an LLVM archive, dependency-download, UE source, or UBT compilation failure. UBT itself was **not reached**.
+
+**Correction prepared in the workflow:** Resolve `LLVM_ROOT` to an absolute canonical path using `cd ... && pwd` before writing it to `GITHUB_PATH` and `GITHUB_ENV`. Add a second-step identity check that the resolved `command -v clang` is exactly the LLVM 5.0.0 binary before running the version guard. This prevents silently using the runner's modern compiler.
+
+Diagnostics artifact: [17753024670](https://github.com/h94687820/DarkLab-port/actions/runs/51552989651/artifacts/17753024670).
+
+At this report update, the correction is being committed and a fresh run must pass the compiler identity check and actually execute `GenerateProjectFiles.sh` before UBT bootstrap can be evaluated. No engine build, APK, or device test is claimed. `master` remains unchanged; PR #1 remains unmerged; Path B has not started; no paid service was used.
