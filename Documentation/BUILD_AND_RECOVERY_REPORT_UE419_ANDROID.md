@@ -2309,3 +2309,30 @@ Workflow-only correction committed after this failure: after installing and veri
 Diagnostics artifact: [17762470979](https://github.com/h94687820/DarkLab-port/actions/runs/51566971449/artifacts/17762470979).
 
 No APK or device test is claimed. master remains unchanged, PR #1 remains unmerged, Path B has not started, and no paid service was used.
+
+
+## 102. Android APK packaging reached Gradle; JCenter dependency resolution failed — 2026-12-24
+
+Run [51572385292](https://github.com/h94687820/DarkLab-port/actions/runs/51572385292), job 159393989375, completed with failure.
+
+Verified progress:
+- All setup stages passed, including UE 4.19 source, NDK r12b, selected Linux + Android dependencies, Clang 5.0.0, Android SDK API 26 / Build Tools 26.0.2, JDK 17 for sdkmanager, JDK 8 for UE 4.19, and Gradle 3.5.
+- UBT completed Android target compilation/linking for both ARMv7 and ARM64; log reached tasks [781/782] and [782/782].
+- The prior missing SDK extras directory issue is resolved: AndroidAARHandler enumerated project AAR repositories successfully and continued through native library staging.
+- UBT generated Java/OBB support files, copied native libraries, and reached the final APK package operation.
+- Gradle wrapper downloaded Gradle 2.14.1 successfully and started the project build.
+
+Exact terminating error:
+- Gradle failed configuring root project 'gradle'.
+- Could not resolve com.android.tools.build:gradle:2.2.2.
+- The generated legacy Gradle build searched only https://jcenter.bintray.com/ for this plugin and did not resolve it.
+- This is a legacy Maven repository configuration/dependency resolution issue after successful native compilation and staging. It is not a C++ compile failure and not the earlier missing SDK extras failure.
+- No APK was created or verified.
+
+Important checkpoint limitation:
+- This workflow uploaded only diagnostic logs and output listings. It did not upload the generated ARMv7/ARM64 shared libraries, intermediate Android APK staging directory, Gradle project, or the UE source/dependency workspace.
+- GitHub-hosted runners are ephemeral; after this failed job ended, its filesystem was destroyed. Therefore this particular run cannot be resumed at the Gradle step and its compiled outputs cannot be recovered from the diagnostics artifact.
+- For future attempts, add explicit build checkpoints: preserve verified Android ABI outputs and the staged Gradle/APK inputs as artifacts before invoking Gradle, and make the packaging/retry workflow download and reuse those checkpoints rather than recompiling C++ when only Java/Gradle packaging fails. Also correct the legacy Gradle repository configuration to resolve Android Gradle Plugin 2.2.2 from Google's Maven repository (using a Gradle-2.14.1-compatible Maven URL, not the newer google() DSL unless compatibility is verified).
+- Evaluate Actions cache for reusable immutable engine/dependency/toolchain inputs, but do not assume the full expanded UE dependency tree fits GitHub cache limits. Keep large checkpoint artifacts scoped to only the necessary project outputs and packaging inputs, and validate artifact size/retention before depending on them.
+
+No APK or device test is claimed. master remains unchanged, PR #1 remains unmerged, Path B has not started, and no paid service was used.
