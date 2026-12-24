@@ -1,0 +1,35 @@
+name: UE 4.19 Epic CDN Denial Details
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-cdn-denial-details.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Capture CDN denial headers and small response body
+        shell: bash
+        run: |
+          set -eu
+          OBJECT_URL="https://cdn.unrealengine.com/dependencies/2489400-f6cf8f7e3aa44b46b137c223b0724bd6/02f911003167be7b08c3fbf9bdababa124958f48"
+          echo "=== Response headers ==="
+          curl --silent --show-error --location --max-time 30 --range 0-0 --dump-header /tmp/cdn-headers.txt --output /tmp/cdn-body.txt "$OBJECT_URL" || true
+          sed -E 's/(set-cookie:).*/\1 [REDACTED]/I' /tmp/cdn-headers.txt
+          echo "=== Response body (max 2 KiB) ==="
+          head -c 2048 /tmp/cdn-body.txt || true
+          echo
+          echo "=== Epic source manifest BaseUrl references ==="
+          git clone --quiet --depth 1 --branch 4.19.0-release "https://github.com/EpicGames/UnrealEngine.git" /tmp/ue419
+          grep -n -E 'BaseUrl|cdn\.unrealengine|baseurl|BaseURL' /tmp/ue419/Engine/Source/Programs/GitDependencies/Program.cs /tmp/ue419/Engine/Build/Commit.gitdeps.xml | head -80 || true
+          echo "=== GitDependencies command-line options around URL handling ==="
+          grep -n -E 'BaseUrl|BaseURL|baseurl|cdn\.unrealengine|UriBuilder|Download' /tmp/ue419/Engine/Source/Programs/GitDependencies/Program.cs | head -100 || true
+          echo "RESULT=CDN_DENIAL_DETAILS_CAPTURED"
