@@ -1064,3 +1064,30 @@ Correction applied:
 - The push should trigger a fresh run. Inspect the next run before making further changes.
 
 Safety remains unchanged: NDK is verified, GitDependencies is intended to run with `--dry-run` only, and no `Setup.sh`, `UpdateDeps.sh`, `--all`, or real dependency download is authorized. No engine build, APK, or device test has occurred. Master and PR #1 remain untouched; no paid services.
+
+
+## 39. GitDependencies utility built and safe dry-run completed — 2026-12-24
+
+Successful run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51535980267
+Job ID: `159273241643`.
+Final marker: `RESULT=UE419_GITDEPENDENCIES_DRY_RUN_COMPLETE`.
+
+Verified:
+1. The official Google NDK r12b archive downloaded and SHA-1 matched the previously verified value `170a119bfa0f0ce5dc932405eaa3a7cc61b27694`; legacy ARMv7 and ARM64 GCC 4.9 compiler paths passed.
+2. Mono 6.12 and xbuild compiled the UE 4.19 `GitDependencies.csproj` successfully. The output executable was found at `Engine/Source/Programs/GitDependencies/obj/Development/GitDependencies.exe`.
+3. The executable's help output confirmed the supported `--dry-run`, `--include`, `--exclude`, and `--root` options.
+4. GitDependencies ran with `NDKROOT` set and `--dry-run`; exit code was 0. The log ended with `No dependency payload was downloaded by --dry-run.` and the success marker.
+5. The dry-run log contained 29,096 `Add Engine/...` lines representing 28,694 unique paths. Of these paths, 1,366 contain an `/Android/` segment, 836 contain `/Linux/`, and 7,274 contain `/ThirdParty/`. These are path counts, not byte totals.
+6. The log's Add entries include content, editor resources, third-party libraries, Android/Linux binaries, and other engine assets. The count must not be interpreted as an exact Android-only download requirement or as a measured download size.
+
+Important limitations / interpretation:
+- This run used a sparse checkout limited to GitDependencies, DotNETCommon, and Engine/Build. It therefore does not yet prove the exact missing-payload set against a complete UE 4.19 source checkout. The 28,694 unique paths are the utility's dry-run output under this sparse-checkout condition.
+- The job did not calculate a reliable aggregate byte total. Although the dependency manifest contains Blob size metadata, we must parse the effective filtered manifest and sum only the relevant entries before authorizing any real download.
+- No Epic dependency payload was downloaded; NDK r12b was downloaded only to the ephemeral runner and was not saved as a repository asset.
+- The dry-run success proves the utility can build and enumerate in this environment, not that SetupAndroid, UBT, cooking, packaging, or APK creation works.
+
+Next safe task:
+Inspect GitDependencies' effective manifest/filter code and the manifest Blob metadata, then compute a conservative Android-on-Linux dependency inventory and exact total bytes without downloading payloads. Include any required Linux host tools and Android ARMv7/ARM64 libraries; do not blindly download the full 28,694-path set. Do not run `Setup.sh`, `UpdateDeps.sh`, `--all`, or the real downloader until the filtered list and size are reviewed.
+
+Safety: no paid runner, no changes to master, PR #1 remains unmerged, no engine build/APK/device test yet.
