@@ -87,7 +87,7 @@ jobs:
           echo "ANDROID_SDK_API26=PASS"
           echo "ANDROID_BUILD_TOOLS_26_0_2=PASS"
 
-      - name: Install and execute Gradle 3.5 on JDK 8
+      - name: Set up JDK 8 for legacy Gradle
         uses: actions/setup-java@v4
         with:
           distribution: temurin
