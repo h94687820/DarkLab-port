@@ -1,0 +1,77 @@
+name: UE 4.19 Android Build Script Inspection
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-android-script-inspection.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-legacy-android-scripts:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - name: Inspect UE 4.19 Android toolchain scripts from Epic source
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          if [ -z "${UE_SOURCE_TOKEN:-}" ]; then
+            echo "RESULT=SECRET_MISSING"
+            exit 2
+          fi
+
+          echo "=== Runner capacity ==="
+          df -h /
+          free -h
+
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+          mkdir -p "$RUNNER_TEMP/ue419-script-inspect"
+          cd "$RUNNER_TEMP/ue419-script-inspect"
+
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+
+          echo "SOURCE_COMMIT=$(git rev-parse HEAD)"
+          git sparse-checkout init --cone
+          git sparse-checkout set \
+            Engine/Source/Programs/UnrealBuildTool/Platform/Android \
+            Engine/Source/Programs/UnrealBuildTool/Configuration \
+            Engine/Build/Android \
+            Engine/Build/BatchFiles/Linux \
+            Engine/Build/BatchFiles \
+            Engine/Source/Programs/AutomationTool
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+
+          echo "=== Android toolchain source files ==="
+          find Engine/Source/Programs/UnrealBuildTool/Platform/Android Engine/Build/Android Engine/Build/BatchFiles -type f 2>/dev/null | sort | head -250
+
+          echo "=== Java, Gradle, SDK, NDK references ==="
+          rg -n -i --glob '*.{cs,cpp,h,ini,xml,gradle,properties,sh,bat,txt,json}' \
+            'JAVA_HOME|JDKROOT|JDK_HOME|JavaVersion|javac|keytool|gradle|NDKROOT|ANDROID_HOME|ANDROID_SDK_ROOT|SDKROOT|CodeWorks|AndroidWorks|sdkmanager|NDKAPILevel|SDKAPILevel' \
+            Engine/Source/Programs/UnrealBuildTool/Platform/Android \
+            Engine/Build/Android \
+            Engine/Build/BatchFiles \
+            Engine/Source/Programs/AutomationTool > "$RUNNER_TEMP/android-toolchain-references.txt" || true
+
+          sed -n '1,1000p' "$RUNNER_TEMP/android-toolchain-references.txt"
+
+          echo "=== Gradle wrapper and build configuration files ==="
+          find Engine -type f \( -iname 'gradle-wrapper.properties' -o -iname 'gradle-wrapper.jar' -o -iname 'build.gradle' -o -iname 'gradle.properties' \) -print | head -200
+
+          echo "=== Disk footprint ==="
+          du -sh .
+          df -h /
+
+          git config --local --unset http.https://github.com/.extraheader || true
+          echo "RESULT=UE419_ANDROID_SCRIPT_INSPECTION_COMPLETE"
