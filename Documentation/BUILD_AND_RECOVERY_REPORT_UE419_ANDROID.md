@@ -1221,3 +1221,23 @@ This is a complete-source inventory of GitDependencies' current Linux dry-run se
 No Epic GitDependencies payload packs were downloaded. NDK r12b and build tools existed only on the ephemeral runner. No Setup.sh, UpdateDeps.sh, --all, real GitDependencies downloader, engine compilation, project build, cook, APK packaging, installation, or phone test was performed. No paid service was used; master remains unchanged and PR #1 remains unmerged.
 
 Next safe task: derive a conservative Android-on-Linux dependency subset from the successful inventory and source/build-tool requirements, then calculate its exact pack total. Do not start actual dependency downloads until that subset and resource budget are reviewed.
+
+
+## 44. Controlled real GitDependencies acquisition workflow created — 2026-12-24
+
+Created workflow:
+`.github/workflows/ue419-gitdeps-acquire.yml`
+Commit: `5a4262981fb59d0e6b1bdad1afd5864afe8f4859`
+Branch: `ci/free-runner-preflight`.
+
+Purpose:
+- Repeat the verified full-source checkout on Ubuntu 22.04.
+- Install the checksum-verified official NDK r12b and set NDKROOT before GitDependencies.
+- Build GitDependencies from the exact UE 4.19 source with Mono/xbuild.
+- Run the real GitDependencies acquisition command (without `--dry-run`) to fetch the exact Linux-default dependency set, including Android dependencies because NDKROOT is set.
+- Record post-download disk usage and basic Android/Linux dependency-folder presence.
+- Preserve the acquisition log as a short-retention Actions artifact.
+
+The prior full-source dry-run estimated 5,863,244,144 compressed bytes (5.461 GiB), representing the current Linux-default selection, not an Android-only subset. The runner previously showed roughly 85–90 GB free. The new job has a 150-minute timeout and performs no engine build or APK packaging yet.
+
+Important: this is the first workflow authorized to perform the real Epic dependency payload download. It does not run Setup.sh, UpdateDeps.sh, or --all. It does not modify master or PR #1, and it uses no paid runner. Since GitHub-hosted runners are ephemeral, the downloaded tree exists only during this job; the run's actual conclusion and post-download disk figures must be checked before planning the engine build. The workflow is triggered by its commit; no download success is claimed at report time.
