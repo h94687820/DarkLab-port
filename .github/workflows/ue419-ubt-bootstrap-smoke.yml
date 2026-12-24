@@ -106,7 +106,7 @@ jobs:
           cd "$RUNNER_TEMP/ue419/Engine"
           echo "=== Verify selected native compiler ==="
           clang --version
-          test "$(clang --version | sed -n '1p')" = "clang version 5.0.0 "
+          clang --version | grep -q "^clang version 5\\.0\\.0"
           echo "=== Verify UBT source and build entrypoints ==="
           test -f Engine/Source/Programs/UnrealBuildTool/UnrealBuildTool.csproj
           test -f Engine/Build/BatchFiles/Linux/GenerateProjectFiles.sh
