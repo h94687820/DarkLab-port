@@ -1583,3 +1583,18 @@ After the successful source/release comparison, a read-only workflow was added t
 No pack URL or payload request has been attempted yet. Once the schema is confirmed, the next test will request a small byte range from exactly one pack, then (only if reachable) download and verify that one pack's hash. The official manifest is still used only as a temporary runner artifact; no committed source file is changed.
 
 No dependency payload pack acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
+
+
+## 60. Official release Pack record schema confirmed — 2026-12-24
+
+Workflow succeeded:
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51542901184
+- Job: `159295896073`.
+- Official release manifest contains 3,375 Pack records.
+- Root BaseUrl remains `http://cdn.unrealengine.com/dependencies`.
+- Pack entries have attributes `Hash`, `Size`, `CompressedSize`, and `RemotePath`, with no child elements.
+- Example first record: Hash `00024e0f6f3c194f41fd9d5c3afa1aaa548be42b`, Size `2097146`, CompressedSize `523058`, RemotePath `UnrealEngine-ceb414f2e1e3da04`.
+
+This confirms metadata fields and gives a small candidate payload (~511 KiB compressed), but does not yet establish the exact URL suffix/order. Next step: inspect Epic's GitDependencies implementation at the exact UE 4.19 release commit to recover the URL construction verbatim. Only after that will a single ranged request be attempted. No pack request/download yet.
+
+No dependency payload pack acquired; no engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
