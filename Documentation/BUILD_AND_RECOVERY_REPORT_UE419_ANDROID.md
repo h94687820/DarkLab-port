@@ -1044,3 +1044,23 @@ This job is designed to:
 5. Download no Epic dependency payloads.
 
 Safety: it does not run `Setup.sh`, `UpdateDeps.sh`, `--all`, or the real downloader. No engine build, APK, or paid resources. If the source project cannot be built or the dry-run cannot enumerate dependencies, inspect and correct the procedure before attempting any actual download.
+
+
+## 38. GitDependencies dry-run build failure and sparse-checkout correction — 2026-12-24
+
+Run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51535742646
+Job ID: `159272453759`.
+
+Observed result:
+1. Official NDK r12b download and SHA-1 verification passed; both legacy ARMv7 and ARM64 GCC 4.9 compiler paths were present.
+2. Mono and xbuild were available; the GitDependencies project file was found and xbuild began compiling it.
+3. Compilation stopped because the sparse checkout omitted the shared source file `Engine/Source/Programs/DotNETCommon/MetaData.cs`, referenced by `GitDependencies.csproj`.
+4. This is a checkout-scope/configuration error, not evidence of an NDK incompatibility or GitDependencies source/compiler failure. The utility did not finish building and the dry-run did not execute. No Epic dependency payloads were downloaded.
+
+Correction applied:
+- Updated `.github/workflows/ue419-gitdeps-dry-run.yml` to include `Engine/Source/Programs/DotNETCommon` in the sparse-checkout paths.
+- Workflow update commit: `8d50afc008e7d0b478986562de3e896bdeed5648`.
+- The push should trigger a fresh run. Inspect the next run before making further changes.
+
+Safety remains unchanged: NDK is verified, GitDependencies is intended to run with `--dry-run` only, and no `Setup.sh`, `UpdateDeps.sh`, `--all`, or real dependency download is authorized. No engine build, APK, or device test has occurred. Master and PR #1 remain untouched; no paid services.
