@@ -287,7 +287,7 @@ jobs:
                       values[key.strip()] = value.strip()
           values["sdk.dir"] = sys.argv[2]
           values["ndk.dir"] = sys.argv[3]
-          p.write_text("\\n".join(f"{k}={v}" for k, v in values.items()) + "\\n")
+          p.write_text("\n".join(f"{k}={v}" for k, v in values.items()) + "\n")
           print("GRADLE_LOCAL_PROPERTIES_REBOUND_TO_VERIFIED_SDK_AND_NDK")
           PY
               cat "$GRADLE_ROOT/local.properties"
@@ -327,9 +327,14 @@ jobs:
           df -h "$RUNNER_TEMP"
 
       - name: Cook and stage complete DarkLab Android game content
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
+          if [ ! -x "$RUNNER_TEMP/ue419/Engine/Build/BatchFiles/RunUAT.sh" ] || [ ! -f "$GITHUB_WORKSPACE/DarkLab.uproject" ]; then
+            echo "Cook skipped: engine source or project was not restored."
+            exit 0
+          fi
           cd "$RUNNER_TEMP/ue419/Engine"
           export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
@@ -365,12 +370,16 @@ jobs:
           echo "RESULT=DARKLAB_ANDROID_COOKED_CONTENT_READY"
 
       - name: Upload cooked Android game content checkpoint
-        if: success() && hashFiles('Saved/StagedBuilds/**') != ''
+        if: always() && (hashFiles('Saved/StagedBuilds/**') != '' || hashFiles('Saved/Cooked/**') != '')
         uses: actions/upload-artifact@v4
         with:
-          name: darklab-android-cooked-content
-          path: Saved/StagedBuilds/
-          if-no-files-found: error
+          name: darklab-android-cooked-content-checkpoint
+          path: |
+            Saved/StagedBuilds/
+            Saved/Cooked/
+            ${{ runner.temp }}/darklab-android-cook-stage.log
+            ${{ runner.temp }}/cooked-payload-inventory.txt
+          if-no-files-found: warn
           retention-days: 14
           compression-level: 0
 
@@ -429,6 +438,9 @@ jobs:
             ${{ runner.temp }}/gitdeps-acquisition.log
             ${{ runner.temp }}/gitdeps-postcheck.log
             ${{ runner.temp }}/darklab-android-build.log
+            ${{ runner.temp }}/gradle-packaging-retry.log
+            ${{ runner.temp }}/darklab-android-cook-stage.log
+            ${{ runner.temp }}/cooked-payload-inventory.txt
             ${{ runner.temp }}/android-output.txt
             ${{ runner.temp }}/sdkmanager-licenses.log
           if-no-files-found: ignore
