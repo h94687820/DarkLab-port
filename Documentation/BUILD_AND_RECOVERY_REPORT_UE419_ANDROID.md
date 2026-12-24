@@ -1531,3 +1531,40 @@ Run: https://github.com/h94687820/DarkLab-port/actions/runs/51542712918
 Job: queued at report update.
 
 No source manifest comparison completed yet. No dependency pack downloaded, no engine/project build, cook, APK, installation, or device test. No paid service; `master` unchanged and PR #1 remains unmerged.
+
+
+## 58. Official Epic release manifest differs materially from source-tree manifest — 2026-12-24
+
+Corrected comparison workflow completed successfully:
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51542712918
+- Job: `159295282708`.
+- Exact source commit: `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`.
+- Both files were retrieved through authenticated Epic GitHub access; no full engine checkout was performed.
+
+SHA-256:
+- Official release asset: `29365eb3875d2d07f72283d14a77e1211c9a5823837022b1d03493daf85d9a4d`.
+- Source-tree manifest: `ca55827aa24a264224de9e42ef640dd2cf13eff169d69368dc4505187c35fdc5`.
+- Byte-identical: false.
+
+XML inventory:
+| Element | Source tree | Official release asset |
+| File | 36,764 | 36,763 |
+| Blob | 25,530 | 25,529 |
+| Pack | 2,479 | 3,375 |
+
+Both root elements are `DependencyManifest` and both declare `BaseUrl="http://cdn.unrealengine.com/dependencies"`.
+
+Interpretation:
+- The official release attachment is materially different and has 896 more Pack entries.
+- This is consistent with Epic's guidance to use the release-attached replacement manifest for affected versions.
+- However, the release asset still names the same CDN BaseUrl that returned 403 in prior tests. Therefore, the asset difference alone does not prove the CDN is accessible or that the 403 is resolved.
+- The earlier diff excerpt was truncated by a pipe (`head`) after the first 100 lines; the workflow still completed successfully. The XML-level counts and SHA-256 values above are complete.
+
+Next controlled test:
+1. Inspect the schema/attributes of the official release asset's Pack entries.
+2. Select one exact pack and compute its URL from the release manifest's BaseUrl/RemotePath/Hash fields.
+3. Attempt a small ranged request and, if possible, one full pack download.
+4. Verify the downloaded payload against the manifest's expected hash before considering bulk acquisition.
+5. Do not modify the committed source tree or DarkLab files; use the release manifest only in the disposable runner workspace.
+
+No dependency payload pack has yet been acquired. No engine/project build, cook, APK, installation, or phone test. No paid service; `master` unchanged and PR #1 remains unmerged.
