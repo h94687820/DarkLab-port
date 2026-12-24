@@ -949,3 +949,18 @@ Next bounded task:
 Inspect the GitDependencies program's filtering/command-line capabilities and trace Android packaging's actual dependencies (UBT, UHT, AutomationTool, UnrealPak, cooker/shader tools). Then estimate a selective dependency plan. Do not execute GitDependencies, Setup.sh, UpdateDeps.sh, compile UE, or download the full manifest yet.
 
 No full engine checkout, no large third-party download, no engine/project compilation, no APK, no device test, no paid resources. Master and PR #1 unchanged.
+
+
+## 34. Android packaging dependency trace launched — 2026-12-24
+
+Added workflow:
+`.github/workflows/ue419-android-dependency-trace.yml`
+Commits:
+- `6540403dc16177c62fc110eda26f4617d8640a98` — workflow added.
+- `562f5c6e07677d853d826b03a4931b77227af267` — trigger update.
+
+Run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51535285505
+At report update: queued. This is a source-inspection-only job. It sparse-checks out engine build scripts and Programs source, searches GitDependencies implementation for selective include/exclude/platform filters, and traces Android UBT/AutomationTool references to required host tools and packaging binaries.
+
+No GitDependencies execution, engine binary payload download, source compilation, or project build is included. Results must be inspected before choosing a dependency download strategy.
