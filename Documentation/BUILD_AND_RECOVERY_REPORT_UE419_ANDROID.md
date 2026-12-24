@@ -722,3 +722,25 @@ Purpose:
 The workflow was added to the diagnostics branch and is triggered by the push. Its execution result has not yet been inspected at the time of this report update. Findings must be based on its logs, not assumptions based on later Unreal Engine versions.
 
 No game source, master branch, or PR #1 was changed. No paid runner or service was used.
+
+
+## 26. First UE 4.19 Android source-inspection run exposed a tooling defect; corrected retry queued — 2026-12-24
+
+First inspection run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51533428698
+
+The workflow cloned the Epic source tag successfully:
+- Source commit: `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`
+- Sparse checkout completed.
+- The checkout was approximately 35 MB and left approximately 86 GB free on the runner.
+
+However, the source search did not actually run: the runner did not have `rg` (ripgrep) installed. The original command used `|| true`, which masked the missing-command error, and the workflow printed its completion marker anyway. Therefore this run is a successful checkout/job execution, but NOT a successful source analysis. Its empty reference output and empty Gradle-file listing must not be interpreted as evidence that UE 4.19 has no Java/Gradle references or Gradle build files.
+
+Corrective change:
+- Updated `.github/workflows/ue419-android-script-inspection.yml` in commit `6ce68de50d1b1954a8c9a70de1475569d87d2997`.
+- Explicitly installs ripgrep and verifies its executable/version.
+- Removes the error suppression from the source search.
+- Requires a non-empty reference result before continuing.
+- Prints matching references and relevant source excerpts from AndroidToolChain.cs, UEDeployAndroid.cs, UEBuildAndroid.cs, Gradle.tps, and AndroidOpenSourceProject.tps when present.
+
+The push triggers a fresh inspection run. Its logs must be reviewed before drawing any compatibility conclusions. No full engine build or APK build was attempted. No game source, master, or PR #1 was modified.
