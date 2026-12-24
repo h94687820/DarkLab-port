@@ -701,3 +701,24 @@ This confirms that the free Ubuntu 22.04 runner can install and execute a comple
 
 Next:
 Inspect the exact UE 4.19 source scripts for JDK/Gradle selection, environment variables, and Android packaging commands. Then run a bounded, source-driven compatibility check before any full engine build. No APK has been built, and no master/PR changes were made by this preflight.
+
+
+## 25. Source-driven UE 4.19 Android build-script inspection workflow added — 2026-12-24
+
+Workflow:
+`.github/workflows/ue419-android-script-inspection.yml`
+
+Commit:
+`2a7ba796a0d1f15cfefea77c55e9300ecf974fef`
+
+Purpose:
+- Use the authenticated Epic Games UnrealEngine source checkout at tag `4.19.0-release`.
+- Keep the checkout sparse and limited to Android toolchain, build batch files, and AutomationTool source directories.
+- Search the actual UE 4.19 source for JDK/Java, Gradle, SDK, NDK, CodeWorks/AndroidWorks, and related environment variables.
+- Identify any Gradle wrapper/build configuration files in the inspected source.
+- Preserve the secret-handling precautions: shell tracing disabled, token removed from the environment after constructing the temporary Git auth header, and the local Git extraheader removed after source operations.
+- Use Ubuntu 22.04 and a 25-minute timeout; no full engine build and no APK packaging are attempted.
+
+The workflow was added to the diagnostics branch and is triggered by the push. Its execution result has not yet been inspected at the time of this report update. Findings must be based on its logs, not assumptions based on later Unreal Engine versions.
+
+No game source, master branch, or PR #1 was changed. No paid runner or service was used.
