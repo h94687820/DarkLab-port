@@ -33,7 +33,7 @@ jobs:
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
           unset AUTH_HEADER
           git sparse-checkout init --cone
-          git sparse-checkout set Engine/Source/Programs/GitDependencies Engine/Build/BatchFiles Engine/Build
+          git sparse-checkout set Engine/Source/Programs/GitDependencies Engine/Source/Programs/DotNETCommon Engine/Build/BatchFiles Engine/Build
           GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
           git config --local --unset http.https://github.com/.extraheader
 
