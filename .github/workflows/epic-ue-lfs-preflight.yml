@@ -22,6 +22,7 @@ jobs:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         run: |
           set +x
+          set -euo pipefail
           if [ -z "${UE_SOURCE_TOKEN:-}" ]; then
             echo "RESULT=SECRET_MISSING"
             exit 2
@@ -40,18 +41,14 @@ jobs:
           cd "$RUNNER_TEMP/ue419-inspect"
 
           echo "=== Shallow metadata/source checkout (LFS smudge disabled) ==="
-          set +e
-          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine 2>&1
-          CLONE_STATUS=$?
-          unset AUTH_HEADER
-          set -e
-
-          if [ "$CLONE_STATUS" -ne 0 ]; then
-            echo "RESULT=SOURCE_CLONE_FAILED"
-            exit 1
-          fi
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
 
           cd Engine
+          # Persist authentication only in this temporary clone so Git can fetch
+          # promised blobs during checkout. Never print the header or token.
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+
           echo "TAG_COMMIT=$(git rev-parse HEAD)"
           echo "TAG_NAME=$(git describe --tags --exact-match HEAD 2>/dev/null || echo 4.19.0-release)"
 
@@ -64,7 +61,7 @@ jobs:
           total=0
           valid=0
           for row in rows:
-              m=re.match(r"\s*[0-9a-f]{64}\s+(\d+)\s+(.+)$",row)
+              m=re.match(r"\\s*[0-9a-f]{64}\\s+(\\d+)\\s+(.+)$",row)
               if m:
                   total+=int(m.group(1))
                   valid+=1
@@ -72,6 +69,10 @@ jobs:
           print("LFS_TOTAL_BYTES="+str(total))
           print("LFS_TOTAL_GIB=%.2f"%(total/(1024**3)))
           PY
+
+          # Remove credentials from the temporary repository config immediately
+          # after all Git operations requiring them have completed.
+          git config --local --unset http.https://github.com/.extraheader || true
 
           echo "=== Checkout footprint; LFS objects intentionally absent ==="
           du -sh .
