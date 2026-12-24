@@ -1952,3 +1952,10 @@ A new probe workflow was added to test the official LLVM 5.0.0 prebuilt Linux co
 The extended host-inspection URL extraction also had a parsing issue: ripgrep prefixed matches with file names, so its header probe mistakenly tried to interpret `Engine/...` as a URL. No CDN endpoint conclusion is drawn from that part of run 51549602163. The dedicated LLVM probe uses a fixed, official release URL and GPG signature verification instead.
 
 No engine build has started. Do not use Clang 14 for UE4.19. The next gate is successful GPG verification and native C++ compile/link with the official Clang 5.0.0 binaries; only then prepare the combined dependency+engine+project build workflow.
+
+
+## 83. Clang 5.0.0 official binary probe is running — 2026-12-24
+
+The corrected probe run [51549779324](https://github.com/h94687820/DarkLab-port/actions/runs/51549779324), job `159318701594`, has started. Its active step is downloading the official LLVM 5.0.0 Ubuntu 16.04 x86_64 archive, fetching the detached signature and public key, verifying the signature, extracting the compiler, checking Clang/LLD, and compiling/linking a minimal C++ executable on Ubuntu 22.04. No success is claimed until the final marker `OFFICIAL_LLVM_CLANG50_VERIFIED_ON_UBUNTU2204` appears and the job concludes successfully.
+
+The first run `51549767602` is an earlier attempt with an incorrect `find` depth and is not used as evidence. The corrected run is the sole accepted probe. Full engine build remains blocked pending this result.
