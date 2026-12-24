@@ -31,7 +31,7 @@ jobs:
           echo "ARCHIVE_BYTES=$(stat -c %s llvm50.tar.xz)"
           sha256sum llvm50.tar.xz | tee llvm50.sha256
           tar -xf llvm50.tar.xz
-          ROOT="$(find . -maxdepth 2 -type f -path '*/bin/clang' -printf '%h/..\n' | head -1)"
+          ROOT="$(find . -maxdepth 4 -type f -path '*/bin/clang' -printf '%h/..\n' | head -1)"
           test -n "$ROOT"
           echo "LLVM_ROOT=$ROOT"
           "$ROOT/bin/clang" --version
