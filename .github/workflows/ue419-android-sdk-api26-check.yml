@@ -1,0 +1,85 @@
+name: UE 4.19 Android SDK API 26 Preflight
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-android-sdk-api26-check.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-sdk-api26:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check disk and Java runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          FREE_KB="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          if [ "$FREE_KB" -lt 10485760 ]; then
+            echo "Insufficient disk; require 10 GiB free."
+            exit 1
+          fi
+          java -version
+          echo "SDK_PREFLIGHT_DISK_GUARD=PASS"
+
+      - name: Install Android command-line tools from Google
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools" "$RUNNER_TEMP/android-cli"
+          URL="https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          EXPECTED="4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583"
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 "$URL" -o "$RUNNER_TEMP/android-cli/commandlinetools.zip"
+          ACTUAL="$(sha256sum "$RUNNER_TEMP/android-cli/commandlinetools.zip" | awk '{print $1}')"
+          echo "CMDLINE_TOOLS_SHA256=$ACTUAL"
+          test "$ACTUAL" = "$EXPECTED"
+          unzip -q "$RUNNER_TEMP/android-cli/commandlinetools.zip" -d "$RUNNER_TEMP/android-cli/unpacked"
+          mv "$RUNNER_TEMP/android-cli/unpacked/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "GOOGLE_COMMAND_LINE_TOOLS_CHECKSUM=PASS"
+
+      - name: List and install API 26 and legacy-compatible Build Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          mkdir -p "$HOME/.android"
+          touch "$HOME/.android/repositories.cfg"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list > "$RUNNER_TEMP/sdk-packages.txt"
+          if ! grep -q 'platforms;android-26' "$RUNNER_TEMP/sdk-packages.txt"; then
+            echo "ANDROID_API_26=NOT_LISTED"
+            exit 1
+          fi
+          if ! grep -q 'build-tools;26.0.2' "$RUNNER_TEMP/sdk-packages.txt"; then
+            echo "BUILD_TOOLS_26_0_2=NOT_LISTED"
+            exit 1
+          fi
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
+            "platforms;android-26" \
+            "build-tools;26.0.2" \
+            "platform-tools"
+
+      - name: Verify installed SDK files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$ANDROID_HOME/platforms/android-26/android.jar"
+          test -x "$ANDROID_HOME/build-tools/26.0.2/aapt"
+          test -x "$ANDROID_HOME/build-tools/26.0.2/zipalign"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          echo "ANDROID_API_26=PASS"
+          echo "BUILD_TOOLS_26_0_2=PASS"
+          echo "PLATFORM_TOOLS=PASS"
+          du -sh "$ANDROID_HOME"
+          echo "RESULT=ANDROID_SDK_API26_PREFLIGHT_PASS"
