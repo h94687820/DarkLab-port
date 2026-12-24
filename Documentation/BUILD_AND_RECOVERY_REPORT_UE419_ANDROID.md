@@ -393,3 +393,22 @@ The user supplied a screenshot of the official **NVIDIA CodeWorks for Android Ar
 The screenshot confirms that selecting 1R6 on this archive page does not remove the RDP access requirement. The separate AndroidWorks/Tegra archive link is now the next official NVIDIA route to inspect for earlier releases, but its availability and any access requirements must be verified independently. Do not assume that an older package is more compatible or that it contains the exact UE 4.19-required CodeWorks 1R6u1 / NDK r12b combination.
 
 No installer was downloaded or executed in this step. No engine build was started. This evidence is based on the user-provided screenshot and is recorded as such, not as an independently completed NVIDIA download test.
+
+
+## 16. NVIDIA official archive links independently checked — 2026-12-24
+
+Official NVIDIA web search and page text confirm the separate legacy archive path:
+- The CodeWorks archive explicitly states that older releases are available as AndroidWorks/Tegra Android Development Pack downloads under the **AndroidWorks/Tegra Android Developer Pack Archive**.
+- NVIDIA's official Tegra Registered Developer Portal page states that CodeWorks downloads are provided exclusively to Tegra Registered Developers. This explains the RDP gate shown on the archive page.
+- NVIDIA's official Developer Tools Download Center describes CodeWorks 1R6 (2017-03-01) as including NDK r12b, SDK 24.4.1, Platform Tools 24.0.1, and Build Tools 24.0.1.
+- NVIDIA's official Download Center currently describes 1R8 as NDK r18b / API 28, so it is not a drop-in replacement for the historical UE 4.19 target.
+
+Official sources:
+- CodeWorks archive: https://developer.nvidia.com/codeworks-android-archive
+- Tegra Registered Developer Portal: https://developer.nvidia.com/rdp/tegra-registered-developer-portal
+- NVIDIA Developer Tools Download Center: https://developer.nvidia.com/tools-downloads/
+
+Important distinction: The existence of the separate AndroidWorks/Tegra archive is confirmed, but we have not yet established whether it is public, whether it contains a compatible 1R6u1 installer, or whether its downloads also require RDP. No attempt has been made to bypass access restrictions.
+
+### Next investigation
+Inspect the exact official AndroidWorks/Tegra archive destination linked from NVIDIA's CodeWorks archive page. If it is accessible, inventory its versions and metadata first; do not download or install a large package until the exact version, licensing/access requirements, and package size are clear.
