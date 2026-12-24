@@ -1,0 +1,92 @@
+name: UE 4.19 Full Source Dependency Inventory (No Payload Downloads)
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-gitdeps-full-source-inventory.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout complete UE 4.19 source and run dependency dry-run only
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          test -n "${UE_SOURCE_TOKEN:-}"
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+          mkdir -p "$RUNNER_TEMP/ue419-full-source"
+          cd "$RUNNER_TEMP/ue419-full-source"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          git sparse-checkout init --cone
+          git sparse-checkout set Engine/Source/Programs/GitDependencies Engine/Source/Programs/DotNETCommon Engine/Build/BatchFiles Engine/Build
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+          echo "=== Expand to complete tracked source checkout (no GitDependencies payloads) ==="
+          git sparse-checkout disable
+          git config --local --unset http.https://github.com/.extraheader
+          echo "SOURCE_CHECKOUT_BYTES=$(du -sb . | cut -f1)"
+          echo "SOURCE_CHECKOUT_SIZE=$(du -sh . | cut -f1)"
+          echo "=== Verify official NDK r12b ==="
+          curl -fL --retry 3 https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip -o "$RUNNER_TEMP/android-ndk-r12b.zip"
+          echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  $RUNNER_TEMP/android-ndk-r12b.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/android-ndk-r12b.zip" -d "$RUNNER_TEMP"
+          export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
+          test -x "$NDKROOT/toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-g++"
+          sudo apt-get update
+          sudo apt-get install -y mono-devel mono-xbuild
+          PROJECT="$(find Engine/Source/Programs/GitDependencies -maxdepth 3 -name '*.csproj' -print -quit)"
+          test -n "$PROJECT"
+          xbuild "$PROJECT" /verbosity:minimal /p:Configuration=Development
+          EXE="$(find Engine/Source/Programs/GitDependencies -type f -iname 'GitDependencies.exe' -print -quit)"
+          test -n "$EXE"
+          echo "=== Dry run on complete source checkout; no payload downloads ==="
+          set +e
+          mono "$EXE" --root="$PWD" --dry-run 2>&1 | tee "$RUNNER_TEMP/gitdeps-full-dry-run.txt"
+          DRY_STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "DRY_RUN_EXIT=$DRY_STATUS"
+          test "$DRY_STATUS" -eq 0
+          echo "=== Manifest schema sample ==="
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          p='Engine/Build/Commit.gitdeps.xml'
+          root=ET.parse(p).getroot()
+          print('ROOT_TAG=',root.tag,'ROOT_ATTRS=',root.attrib)
+          for node in list(root)[:4]:
+              print('CHILD=',node.tag,'ATTRS=',node.attrib)
+              for sub in list(node)[:3]:
+                  print('  SUB=',sub.tag,'ATTRS=',sub.attrib)
+          PY
+          echo "=== GitDependencies implementation anchors ==="
+          grep -n -E 'dry-run|DryRun|Commit.gitdeps|Blob|OutOfDate|IsOutOfDate|Download' Engine/Source/Programs/GitDependencies/Program.cs | head -100 || true
+          echo "=== Dry-run Add path counts ==="
+          python3 - "$RUNNER_TEMP/gitdeps-full-dry-run.txt" <<'PY'
+          import re,sys,collections
+          paths=[]
+          for line in open(sys.argv[1],errors='replace'):
+              m=re.search(r'\\bAdd (Engine/\\S+)',line)
+              if m: paths.append(m.group(1))
+          print('ADD_LINES=',len(paths))
+          print('UNIQUE_ADD_PATHS=',len(set(paths)))
+          print('ANDROID_PATHS=',sum('/Android/' in p for p in set(paths)))
+          print('LINUX_PATHS=',sum('/Linux/' in p for p in set(paths)))
+          print('THIRDPARTY_PATHS=',sum('/ThirdParty/' in p for p in set(paths)))
+          print('SAMPLE=',paths[:20])
+          PY
+          echo "No Epic dependency payload was downloaded."
+          echo "RESULT=UE419_FULL_SOURCE_DRY_RUN_COMPLETE"
+
