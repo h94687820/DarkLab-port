@@ -2666,3 +2666,19 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - The failure happened before the validation script printed `RESTORED_ANDROID_NATIVE_LIBRARIES`; therefore the first likely failed assertion is the expected `Binaries/Android` directory, but the exact missing path has not yet been conclusively identified. The prior successful source run `51629940232` recorded 4 files in `Binaries/Android`, 5,932 files in `Intermediate/Android`, and 5,062 files in `Intermediate/Build/Android`.
 - Workflow commit `78274f8e6c17d8381b30afb78f2c69554dd69e15` replaces the opaque validation with explicit workspace-root, checkpoint metadata, shared-library inventory, and required-path diagnostics. The next run is diagnostic only at this stage; it must identify the extraction layout before any path normalization or build continuation is attempted.
 - No change to `master`, no merge of PR #1, and no Path B work.
+
+
+## 124. Corrected diagnosis: UAT path check is the actual blocker; lightweight source inspection added (2026-12-24)
+
+- Cook diagnostic run `51652076774`, job `159660320935`, failed at step 10, `Diagnose and validate restored checkpoints`.
+- The full job log confirms:
+  - Project checkout and all 395 LFS payloads passed.
+  - UE source checkout commit was `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`.
+  - NDK r12b, official Epic selected dependencies (29,915 paths; missing 0), and host Clang 5.0 passed.
+  - Both Android checkpoint artifacts downloaded and passed their artifact SHA-256 checks.
+  - The restored workspace contains non-empty `Binaries/Android/DarkLab-armv7-es2.so` (914,510,744 bytes) and `Binaries/Android/DarkLab-arm64-es2.so` (937,769,808 bytes), plus Gradle/native libraries.
+  - The first failing assertion is specifically `MISSING_FILE=.../Engine/Build/BatchFiles/RunUAT.sh`. The script exits immediately there. This is not a missing Android binary or checkpoint extraction failure.
+- Earlier diagnostic output used an overly broad search and made the checkpoint layout appear suspect; that interpretation is corrected here. The Android native outputs are present.
+- No Linux `UE4Editor-Cmd` build or Cook was attempted in this run; no PAK/OBB was created; Android C++ was not rebuilt.
+- Added lightweight workflow `.github/workflows/ue419-source-uata-path-diagnostic.yml` in commit `e6aa683b98932b903755b2c00384317bd904d259`. It checks the official UE 4.19 tag's Git tree, BatchFiles directory and all UAT/AutomationTool candidates without downloading the 6.1 GiB dependency payload or running any build.
+- Next step: inspect the diagnostic artifact, determine whether RunUAT is absent from the release tag, located elsewhere, or omitted by the checkout behavior. Only then adjust the UAT invocation/path. Do not restart the full Cook workflow until this is known.
