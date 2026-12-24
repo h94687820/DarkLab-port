@@ -2355,3 +2355,30 @@ This is an in-job checkpoint/retry: compiled native outputs and staged Java/Grad
 Next verification: check the new run for UE419_AGP_2_2_2_GOOGLE_MAVEN_VERIFIED, DARKLAB_GRADLE_RETRY_EXIT_CODE=0, and DARKLAB_ANDROID_APK_ASSEMBLED_AND_VALIDATED. No APK is claimed until those checks pass.
 
 No change to master, PR merge, or Path B. No paid service used.
+
+
+## 104. Android Gradle Plugin 2.2.2 repository diagnosis — 2026-12-24
+
+Latest Android workflow run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51577945930
+
+Job:
+- ID: 159412538705
+- Workflow compile/deploy step completed the Android native build for both configured ABIs.
+- ARMv7 and ARM64 native shared libraries were copied into the generated Android staging tree.
+- UE 4.19 reached its final APK packaging operation and launched the generated Gradle 2.14.1 wrapper.
+- The failure remained at root Gradle classpath resolution: `com.android.tools.build:gradle:2.2.2`.
+- The workflow's generated-build.gradle patch inserted Google Maven and Maven Central ahead of JCenter, but the direct Google Maven POM probe returned HTTP 404.
+- The generated project file patched was `Intermediate/Android/APK/gradle/build.gradle`.
+- The current workflow failed immediately after that 404 probe, so it did not retry Gradle against an alternative repository and did not create an APK.
+- Diagnostics artifact ID: 17767149272. It contains logs only, not the generated native binaries or Gradle staging files.
+- Runner is ephemeral; this run's compiled outputs and staging directory are no longer available.
+
+Repository research:
+- Public artifact metadata lists Android Gradle Plugin 2.2.2 as an old artifact associated with the historical BT AndroidTools Bintray repository, rather than confirming it exists at Google's current Maven endpoint.
+- Search evidence: https://mvnrepository.com/artifact/com.android.tools.build/gradle/2.2.2
+- Therefore, adding Google's Maven repository alone is not a valid fix for this specific version. Do not change the plugin version blindly: UE 4.19's generated Gradle project and Gradle 2.14.1 may depend on legacy compatibility.
+- Next action: run a small, independent repository availability probe for the exact POM and JAR across candidate public mirrors/repositories. Record HTTP status and content type; accept a repository only if both POM and JAR are retrievable and the POM is valid XML. Only then update the generated Gradle buildscript repository list and rerun the full Android build.
+- Do not repeat the 30+ minute engine/native build until a viable source for this exact plugin version has been confirmed.
+
+Current conclusion: Android native compilation is proven for ARMv7 and ARM64 in this run; APK packaging remains blocked by unresolved retrieval of Android Gradle Plugin 2.2.2. No APK has been produced or device-tested.
