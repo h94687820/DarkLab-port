@@ -2102,3 +2102,33 @@ At this report update, the correction is being committed and a fresh run must pa
 The absolute-path correction was committed in workflow commit `0f8a3850bb1621250d28b73858a22ec35e6d3af4`. New corrected run: [51554052716](https://github.com/h94687820/DarkLab-port/actions/runs/51554052716), run number 3. It was queued when recorded. The separate general preflight run [51554052999](https://github.com/h94687820/DarkLab-port/actions/runs/51554052999) is not the UBT test and must not be confused with it.
 
 The UBT run must verify that `command -v clang` resolves to `$LLVM_ROOT/bin/clang` and reports version 5.0.0 before invoking `GenerateProjectFiles.sh`. Its outcome remains pending.
+
+
+## 92. UBT bootstrap and DarkLab project-file generation succeeded — 2026-12-24
+
+Corrected run: [51554052716](https://github.com/h94687820/DarkLab-port/actions/runs/51554052716)  
+Job: `159332803969` — **success**  
+Workflow: `.github/workflows/ue419-ubt-bootstrap-smoke.yml`  
+Workflow correction commit: `0f8a3850bb1621250d28b73858a22ec35e6d3af4`
+
+The completed job log was inspected. It confirms:
+- Official Epic UE 4.19.0-release source was restored.
+- NDK r12b was installed and verified for Android dependency selection.
+- GitDependencies restored all selected Linux + Android dependencies: 29,915 / 29,915 paths; 6,255.1 / 6,255.1 MiB.
+- Post-acquisition dry-run reported `REMAINING_MISSING_PATHS=0`.
+- LLVM 5.0.0 archive SHA-256 check passed; the selected compiler path was verified as the actual absolute LLVM 5.0.0 binary.
+- Clang 5.0.0 and LLD 5.0.0 executed successfully.
+- `GenerateProjectFiles.sh` successfully built/launched UnrealBuildTool using Mono/xbuild.
+- UBT discovered project modules and generated project metadata, including `Intermediate/ProjectFiles/DarkLab.project`, `DarkLabEditor.project`, and the engine project files, plus the root `Makefile`.
+- `UBT_PROJECT_GENERATION_EXIT_CODE=0`.
+- Final marker: `RESULT=UE419_UBT_BOOTSTRAP_AND_DARKLAB_PROJECT_GENERATION_PASS`.
+
+Diagnostics artifact: [17754423270](https://github.com/h94687820/DarkLab-port/actions/runs/51554052716/artifacts/17754423270).
+
+**What this proves:** UE 4.19 source + selected Linux/Android dependencies + legacy Clang 5.0 can successfully bootstrap UBT and generate DarkLab project files on the free Ubuntu 22.04 runner.
+
+**What it does not prove:** A full Unreal Engine build, DarkLab C++ target compilation, Android packaging, APK generation, or real-device operation. The runner is ephemeral; acquired engine dependencies are not persisted after the job. The next build workflow must restore dependencies and continue the build in the same job (or use a deliberately persisted verified cache), while monitoring disk and time.
+
+Next gate: inspect UE4.19 target/build scripts and construct a bounded build test that compiles the required engine/project targets before attempting Android packaging. Do not claim APK success until an APK is produced and tested on the user's phone.
+
+`master` remains unchanged; PR #1 remains Draft and unmerged; Path B has not started; no paid service was used.
