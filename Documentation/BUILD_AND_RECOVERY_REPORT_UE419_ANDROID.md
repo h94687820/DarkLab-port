@@ -2554,3 +2554,14 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Uploaded artifact: darklab-android-development-apk, artifact ID 17777582373, size 44,080,705 bytes, SHA-256 of artifact archive 804d09d15b57fee3692d9b3394dc466b17a980bd41aae09bba0d86cc4e2d1f4f, expires 2027-01-07T14:51:12Z.
 - Download page: https://github.com/h94687820/DarkLab-port/actions/runs/51608242879/artifacts/17777582373
 - This confirms a structurally validated ARMv7 APK was produced and uploaded. It has NOT been installed or launched on a physical Android device; Path A remains untested. Need separately produce/verify an ARM64 APK before assuming compatibility with 64-bit-only devices.
+
+
+## 114. APK payload audit: generated APK is an incomplete launcher/native shell, not a full game package
+
+- Downloaded and inspected the actual uploaded APK artifact (artifact 17777582373), rather than relying only on the Actions upload metadata.
+- The APK itself is 44,929,464 bytes. Its archive contains Android resources, classes.dex, and four ARMv7 native libraries. The largest entry is `lib/armeabi-v7a/libUE4.so` at 123,245,636 uncompressed bytes.
+- APK archive inventory contains no `assets/` payload, no `.pak`, `.obb`, `.ucas`, `.utoc`, `.uasset`, or `.umap` files, and no ARM64 library. Thus the APK does not contain the project's cooked game content and is not a complete playable game delivery.
+- The original UBT/Android packaging log reported `bPackageDataInsideApk = True` and looked for `Saved/StagedBuilds/Android.obb`, with destination `Intermediate/Android/APK/assets`; however the produced APK contains no assets directory or OBB/Pak payload. The OBB file's actual existence/content at staging was not proven by that log excerpt.
+- The Git repository does contain a `Content/` tree (384 entries observed, including maps, Blueprints, audio and other assets), so the missing content in APK is a packaging/staging issue, not evidence that the source project has no content.
+- Corrected interpretation: the uploaded 44.9 MB file proves that the Android launcher/native library APK can be assembled and structurally checked. It does NOT prove a complete game APK, successful game launch, or Path A functionality. Do not ask the user to install this as a playable build yet.
+- Next technical task: inspect the Android staging/OBB generation path, verify that `Saved/StagedBuilds/Android.obb` (or the expected cooked `.pak` payload) is created and non-empty, preserve it in the checkpoint, then package it and validate that the final APK or separate expansion file contains the cooked game assets. Continue to preserve ARM64 as a separate outstanding requirement.
