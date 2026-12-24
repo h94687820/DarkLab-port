@@ -56,18 +56,36 @@ jobs:
           git lfs ls-files --long > "$RUNNER_TEMP/ue419-lfs-list.txt"
 
           python3 - "$RUNNER_TEMP/ue419-lfs-list.txt" <<'PY'
-          import re,sys
+          import os,re,sys
           rows=open(sys.argv[1],errors="replace").read().splitlines()
           total=0
           valid=0
+          missing=0
           for row in rows:
-              m=re.match(r"\\s*[0-9a-f]{64}\\s+(\\d+)\\s+(.+)$",row)
+              parts=row.split(" ",2)
+              if len(parts)<3:
+                  continue
+              path=parts[2]
+              try:
+                  data=open(path,"rb").read(4096).decode("utf-8","replace")
+              except OSError:
+                  missing+=1
+                  continue
+              if "version https://git-lfs.github.com/spec/v1" not in data:
+                  continue
+              m=re.search(r"(?m)^size (\\d+)\\s*$",data)
               if m:
                   total+=int(m.group(1))
                   valid+=1
-          print("LFS_FILE_COUNT="+str(valid))
+          print("LFS_POINTER_COUNT="+str(valid))
           print("LFS_TOTAL_BYTES="+str(total))
           print("LFS_TOTAL_GIB=%.2f"%(total/(1024**3)))
+          print("LFS_POINTER_PATHS_MISSING="+str(missing))
+          print("SUBMODULE_CONFIG_PRESENT="+str(os.path.isfile(".gitmodules")))
+          if os.path.isfile(".gitmodules"):
+              print("SUBMODULE_CONFIG_BEGIN")
+              print(open(".gitmodules",errors="replace").read())
+              print("SUBMODULE_CONFIG_END")
           PY
 
           # Remove credentials from the temporary repository config immediately
