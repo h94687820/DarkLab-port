@@ -1884,3 +1884,26 @@ Test batch totals: 5,062,645 compressed bytes and 17,606,977 expanded bytes. The
 Next step: begin full acquisition of the 2,781 selected Linux + Android packs (6.108 GiB compressed; 17.981 GiB expanded) using the official release manifest and GitDependencies' own verification. The ten-pack test files were intentionally removed after verification; only its selection/log artifact was retained.
 
 No full dependency set downloaded yet; no engine build, project build/cook, APK, installation, or phone test. master unchanged; PR #1 unmerged; Path B not started; no paid service used.
+
+
+## 79. Full official dependency acquisition workflow prepared — 2026-12-24
+
+After the ten-pack test passed, a dedicated full-acquisition workflow was added:
+- File: `.github/workflows/ue419-full-dependency-acquisition.yml`.
+- Initial workflow commit: `2e3320b2f545abaf86ff1b561fffbc2e7fbbcf79`.
+- Immediate source correction: `9b86d1c2d5489d0590fe338cb3b27359ce396483`.
+
+The workflow is designed to:
+1. Check out Epic's official UE 4.19.0-release source.
+2. Install and SHA-1 verify the official Android NDK r12b.
+3. Download the official release-attached Commit.gitdeps.xml using the authorized GitHub release asset API.
+4. Build GitDependencies under Mono.
+5. Acquire the complete selected Linux + Android dependency set from the official manifest.
+6. Run GitDependencies dry-run again and require zero remaining Add paths.
+7. Preserve acquisition and post-check logs as a short-lived Actions artifact.
+
+Source review caught and corrected an ordering defect before treating the workflow as valid: the source token must remain available until the official release manifest asset is downloaded, then it is unset. The correction is in commit `9b86d1c2d5489d0590fe338cb3b27359ce396483`.
+
+Expected workload from the verified inventory is 2,781 packs, 6,558,843,320 compressed bytes (6.108 GiB), and 19,306,537,704 expanded bytes (17.981 GiB). The workflow requires at least 35 GB free before starting. It does not yet claim that the full set has downloaded. The runner's filesystem is temporary; this workflow is an acquisition/verification stage, not a persistent dependency archive or an APK build.
+
+Current status: waiting for the corrected workflow run and its logs. No full dependency acquisition result is claimed; no engine build, project build/cook, APK, installation, or phone test. master unchanged; PR #1 unmerged; Path B not started; no paid service used.
