@@ -2336,3 +2336,22 @@ Important checkpoint limitation:
 - Evaluate Actions cache for reusable immutable engine/dependency/toolchain inputs, but do not assume the full expanded UE dependency tree fits GitHub cache limits. Keep large checkpoint artifacts scoped to only the necessary project outputs and packaging inputs, and validate artifact size/retention before depending on them.
 
 No APK or device test is claimed. master remains unchanged, PR #1 remains unmerged, Path B has not started, and no paid service was used.
+
+
+## 103. Same-run Gradle packaging recovery — 2026-12-24
+
+The Android workflow now handles the known Android Gradle Plugin 2.2.2 / JCenter resolution failure without repeating the expensive native C++ build in a second run.
+
+Recovery behavior:
+- The normal UBT Android command runs once.
+- Only if its log contains the exact failure "Could not find com.android.tools.build:gradle:2.2.2", the workflow locates the already-generated Gradle project at Intermediate/Android/APK/gradle.
+- It adds Google's Maven repository URL https://dl.google.com/dl/android/maven2/ alongside the existing JCenter declarations in generated Gradle files, preserving JCenter for older dependencies.
+- It verifies the exact AGP 2.2.2 POM is reachable, then reruns only :app:assembleDebug with the existing Gradle wrapper and staged native libraries. It does not rerun UE C++ compilation in this recovery branch.
+- On success it copies the APK to artifacts/DarkLab-Android-Development.apk, validates package ID com.darklab.port, checks zip alignment, and verifies ARMv7 and ARM64 libUE4 entries before emitting DARKLAB_ANDROID_APK_ASSEMBLED_AND_VALIDATED.
+- Other failure types are not masked; the workflow exits with the original build status.
+
+This is an in-job checkpoint/retry: compiled native outputs and staged Java/Gradle project remain on the same runner while Gradle is retried. It avoids another 20–30 minute native build for this specific packaging error. It cannot resurrect files from historical completed runs because those runner disks were ephemeral and the previous workflow uploaded diagnostics only.
+
+Next verification: check the new run for UE419_AGP_2_2_2_GOOGLE_MAVEN_VERIFIED, DARKLAB_GRADLE_RETRY_EXIT_CODE=0, and DARKLAB_ANDROID_APK_ASSEMBLED_AND_VALIDATED. No APK is claimed until those checks pass.
+
+No change to master, PR merge, or Path B. No paid service used.
