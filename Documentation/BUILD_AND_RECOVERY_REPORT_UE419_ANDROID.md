@@ -2599,3 +2599,12 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Updated the package-from-checkpoint workflow to restore darklab-android-compile-checkpoint from the selected source run ID in addition to the Gradle checkpoint, before packaging.
 - Workflow changes committed on ci/free-runner-preflight. The artifact upload and restore path have been configured but remain unverified until the next workflow execution produces and downloads the new artifact. The existing 51618195471 run predates this change and cannot retroactively provide the new full checkpoint.
 - The 29-minute compile duration was observed in the run log (Total build time: 1771.45 seconds); the goal of this checkpoint is to avoid repeating that work after later packaging failures. It does not guarantee that UBT will skip recompilation unless the restored intermediates and timestamps are accepted by the next build invocation; packaging-only continuation should use the saved Gradle project and native libraries.
+
+
+## 118. Android compile checkpoint first successful upload (2026-12-24)
+
+- Run 51624485354 produced and uploaded `darklab-android-compile-checkpoint` successfully. Artifact ID 17785547198, size 10,042,219,359 bytes (~9.35 GiB), SHA-256 `e89cd7e6f8737c420b099ec320a3b9192c1edea866feadf45571fb755de2c5cc`, expiry 2027-01-07. The snapshot step and upload step both completed successfully. This is the first verified full compile snapshot in this workflow.
+- The same run's native Compile step failed, so the checkpoint contains the files available at failure time; it must not be described as a clean successful Android target build. The 10 GB artifact is nonetheless preserved for reuse/inspection.
+- The package-from-checkpoint run 51624491761 failed because its workflow still referenced old run ID 51599150384, where `darklab-android-compile-checkpoint` did not exist. This was a wrong source-run selection, not a corrupt artifact.
+- Updated `.github/workflows/ue419-darklab-android-package-checkpoint.yml` default/source run ID to 51624485354 so subsequent package runs retrieve the new snapshot. The package workflow's restoration path remains to be validated against the 10 GB artifact.
+- In run 51624485354, Cook and stage step reports success, but the cooked-content upload was skipped by its condition; investigate exact output and conditions before claiming cooked assets are saved. Gradle checkpoint upload was still in progress at time of report update.
