@@ -1,0 +1,111 @@
+name: UE 4.19 Android Toolchain Preflight
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-android-toolchain-preflight.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Inspect UE 4.19 source, LFS pointers, and Android toolchain compatibility
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          if [ -z "${UE_SOURCE_TOKEN:-}" ]; then
+            echo "RESULT=SECRET_MISSING"
+            exit 2
+          fi
+
+          echo "=== Runner environment ==="
+          uname -a
+          lsb_release -a || true
+          df -h /
+          free -h
+          nproc
+          echo "JAVA_HOME=${JAVA_HOME:-unset}"
+          java -version 2>&1 || true
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
+          echo "ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-unset}"
+          command -v sdkmanager || true
+          command -v adb || true
+          command -v clang || true
+          clang --version 2>&1 | head -n 3 || true
+          command -v gcc || true
+          gcc --version 2>&1 | head -n 2 || true
+
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+          mkdir -p "$RUNNER_TEMP/ue419-toolchain"
+          cd "$RUNNER_TEMP/ue419-toolchain"
+
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+          echo "TAG_COMMIT=$(git rev-parse HEAD)"
+          echo "ENGINE_VERSION_FILE:"
+          cat Engine/Build/Build.version
+
+          echo "=== Correct LFS pointer accounting ==="
+          git lfs ls-files --long > "$RUNNER_TEMP/ue419-lfs-list.txt"
+          python3 - "$RUNNER_TEMP/ue419-lfs-list.txt" <<'PY'
+          import os,re,sys
+          rows=open(sys.argv[1],errors="replace").read().splitlines()
+          count=total=missing=0
+          for row in rows:
+              m=re.match(r"^[0-9a-f]{64} [* -] (.+)$",row)
+              if not m:
+                  continue
+              path=m.group(1)
+              try:
+                  data=open(path,"rb").read(4096).decode("utf-8","replace")
+              except OSError:
+                  missing+=1
+                  continue
+              if "version https://git-lfs.github.com/spec/v1" not in data:
+                  continue
+              size=re.search(r"(?m)^size (\d+)\s*$",data)
+              if size:
+                  count+=1
+                  total+=int(size.group(1))
+          print("LFS_POINTER_COUNT="+str(count))
+          print("LFS_TOTAL_BYTES="+str(total))
+          print("LFS_TOTAL_GIB=%.3f"%(total/(1024**3)))
+          print("LFS_POINTER_PATHS_MISSING="+str(missing))
+          PY
+
+          echo "=== Submodules ==="
+          if [ -f .gitmodules ]; then
+            cat .gitmodules
+            echo "SUBMODULE_CONFIG_PRESENT=true"
+          else
+            echo "SUBMODULE_CONFIG_PRESENT=false"
+          fi
+
+          echo "=== UE 4.19 Android build scripts and toolchain references ==="
+          find Engine/Build/Android Engine/Build/BatchFiles/Linux Engine/Source/Programs/UnrealBuildTool/Platform/Android -maxdepth 3 -type f 2>/dev/null | sort | head -n 160 || true
+          grep -RInE 'CodeWorks|NDK|SDKAPILevel|NDKAPILevel|JDK|Java|r12b|clang|BuildToolsVersion|PlatformTools' Engine/Build/Android Engine/Build/BatchFiles/Linux Engine/Source/Programs/UnrealBuildTool/Platform/Android 2>/dev/null | head -n 240 || true
+
+          echo "=== Engine setup/build entry points ==="
+          find Engine/Build/BatchFiles -maxdepth 3 -type f \( -name 'Setup.sh' -o -name 'Build.sh' -o -name 'RunUAT.sh' -o -name 'GenerateProjectFiles.sh' \) -print | sort
+          echo "=== Source footprint and remaining disk ==="
+          du -sh .
+          df -h /
+          git config --local --unset http.https://github.com/.extraheader || true
+          echo "RESULT=ANDROID_TOOLCHAIN_PREFLIGHT_COMPLETE"
+          echo "No Android SDK/NDK was installed and no LFS objects were downloaded."
