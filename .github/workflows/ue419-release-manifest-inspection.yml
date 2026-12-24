@@ -1,4 +1,4 @@
-name: UE 4.19 official pack decompressed hash verification
+name: UE 4.19 official manifest Linux Android dependency inventory
 
 on:
   push:
@@ -6,57 +6,71 @@ on:
       - ci/free-runner-preflight
     paths:
       - .github/workflows/ue419-release-manifest-inspection.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  verify-pack:
+  inventory:
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
     steps:
-      - name: Download one official pack and verify decompressed stream hash
+      - name: Checkout UE 4.19 source and run official manifest dry-run only
         env:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
         run: |
+          set +x
           set -euo pipefail
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w0)"
+          unset UE_SOURCE_TOKEN
+          mkdir -p "$RUNNER_TEMP/ue419"
+          cd "$RUNNER_TEMP/ue419"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          git sparse-checkout init --cone
+          git sparse-checkout set Engine/Source/Programs/GitDependencies Engine/Source/Programs/DotNETCommon Engine/Build/BatchFiles Engine/Build
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+          git sparse-checkout disable
+          git config --local --unset http.https://github.com/.extraheader
+          echo "=== Install NDK r12b to activate Android dependency selection ==="
+          curl -fLsS --retry 3 https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip -o "$RUNNER_TEMP/ndk.zip"
+          echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  $RUNNER_TEMP/ndk.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
+          echo "=== Fetch official release manifest attachment ==="
           curl -fsSL -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.19.0-release" -o release.json
           ASSET_ID="$(python3 -c "import json; d=json.load(open('release.json')); print(next(x['id'] for x in d['assets'] if x['name']=='Commit.gitdeps.xml'))")"
           curl -fLsS -H "Authorization: Bearer $UE_SOURCE_TOKEN" -H "Accept: application/octet-stream" \
-            "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" -o Commit.gitdeps.xml
+            "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" -o Engine/Build/Commit.gitdeps.xml
           unset UE_SOURCE_TOKEN
-          readarray -t PACK < <(python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          root=ET.parse('Commit.gitdeps.xml').getroot()
-          p=root.find('Packs').findall('Pack')[0]
-          print(root.attrib['BaseUrl']); print(p.attrib['RemotePath'])
-          print(p.attrib['Hash']); print(p.attrib['CompressedSize'])
-          PY
-          )
-          URL="${PACK[0]}/${PACK[1]}/${PACK[2]}"
-          EXPECTED_HASH="${PACK[2]}"
-          EXPECTED_SIZE="${PACK[3]}"
-          curl -fsSL "$URL" -o pack.gz
-          ACTUAL_SIZE="$(stat -c%s pack.gz)"
-          echo "PACK_URL=$URL"
-          echo "COMPRESSED_BYTES=$ACTUAL_SIZE"
-          echo "EXPECTED_COMPRESSED_BYTES=$EXPECTED_SIZE"
-          test "$ACTUAL_SIZE" = "$EXPECTED_SIZE"
-          python3 - <<'PY'
-          import gzip, hashlib
-          expected='00024e0f6f3c194f41fd9d5c3afa1aaa548be42b'
-          h=hashlib.sha1()
-          total=0
-          with gzip.open('pack.gz','rb') as f:
-              while True:
-                  b=f.read(1024*1024)
-                  if not b: break
-                  h.update(b); total+=len(b)
-          actual=h.hexdigest()
-          print('DECOMPRESSED_BYTES='+str(total))
-          print('EXPECTED_UNCOMPRESSED_SHA1='+expected)
-          print('ACTUAL_UNCOMPRESSED_SHA1='+actual)
-          if actual != expected: raise SystemExit('UNCOMPRESSED_HASH_MISMATCH')
-          print('RESULT=OFFICIAL_PACK_DECOMPRESSED_HASH_VERIFIED')
-          PY
+          echo "=== Build GitDependencies ==="
+          sudo apt-get update
+          sudo apt-get install -y mono-devel mono-xbuild
+          PROJECT="$(find Engine/Source/Programs/GitDependencies -maxdepth 3 -name '*.csproj' -print -quit)"
+          xbuild "$PROJECT" /verbosity:minimal /p:Configuration=Development
+          EXE="$(find Engine/Source/Programs/GitDependencies -type f -iname 'GitDependencies.exe' -print -quit)"
+          test -n "$EXE"
+          echo "=== Official release manifest dry-run; NO PACK DOWNLOAD ==="
+          set +e
+          mono "$EXE" --root="$PWD" --dry-run 2>&1 | tee "$RUNNER_TEMP/gitdeps-official-dryrun.log"
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "GITDEPENDENCIES_DRYRUN_EXIT=$STATUS"
+          test "$STATUS" -eq 0
+          echo "=== Disk and dry-run summary ==="
+          df -h "$RUNNER_TEMP"
+          grep -Ei 'Add |download|pack|blob|dry.run|files' "$RUNNER_TEMP/gitdeps-official-dryrun.log" | tail -n 120 || true
+          echo "RESULT=OFFICIAL_MANIFEST_LINUX_ANDROID_DRYRUN_PASS"
+      - name: Preserve dry-run log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-official-manifest-linux-android-dryrun
+          path: ${{ runner.temp }}/gitdeps-official-dryrun.log
+          if-no-files-found: ignore
+          retention-days: 7
