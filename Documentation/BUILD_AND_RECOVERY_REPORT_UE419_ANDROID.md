@@ -985,3 +985,40 @@ Next:
 Run a narrow source/manifest analysis to print the exact platform-default exclusion conditions, matching semantics, and manifest file counts grouped by top-level folder. Use that evidence to propose a conservative include/exclude plan. Do not run the downloader until the proposed set is reviewed against required host tools and plugin manifests.
 
 No changes to master or PR #1. No paid services.
+
+
+## 36. Exact GitDependencies filtering semantics and manifest inventory — 2026-12-24
+
+Successful run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51535521614
+Job ID: `159271742390`
+Final marker: `UE419_GITDEPS_FILTER_ANALYSIS_COMPLETE`.
+
+Correction to section 33:
+- The earlier count of 417 entries was based on an incomplete log extraction and is incorrect. The full XML parser in this run counted **36,764 File entries** in `Engine/Build/Commit.gitdeps.xml`. This corrected count supersedes the earlier 417 figure.
+
+Manifest inventory:
+- `Engine`: 35,694 files.
+- `Samples`: 526 files.
+- `Templates`: 517 files.
+- `FeaturePacks`: 26 files.
+- `.tgitconfig`: 1 file.
+- Root BaseUrl: `http://cdn.unrealengine.com/dependencies`.
+- Manifest Blob records include individual payload Size and pack metadata, so a full dry-run/manifest calculation can estimate exact missing bytes before any download.
+
+Verified GitDependencies behavior on Linux:
+1. Unless `--all` is passed, default excluded folders include `Win32`, `Win64`, and `Mac`.
+2. It excludes `Android` only when environment variable `NDKROOT` is absent. **Therefore NDK r12b must be downloaded/extracted and NDKROOT set before running GitDependencies**, or Android binaries would be silently excluded by default.
+3. On Linux, the code does not add `Linux` to the default exclusion list. Linux host dependencies are therefore retained by default.
+4. `--include=X` removes that folder from the exclusion set; `--exclude=X` adds a folder. Folder matching is case-insensitive and matches folder names in path segments; leading slash makes a rooted prefix match.
+5. `--dry-run` is a supported switch. This is the next safe validation: it should list outdated/missing dependencies without downloading them.
+6. The downloader's `IgnoreFile` patterns support ordered include/exclude rules, with `!pattern` re-inclusion semantics.
+7. The manifest has only one discovered `.gitdeps.xml` in the inspected engine checkout: `Engine/Build/Commit.gitdeps.xml`.
+
+Next bounded task:
+- Determine the correct way to build/run the GitDependencies utility from this source tag on the free Ubuntu runner.
+- Download and verify official NDK r12b in the same ephemeral job, set `NDKROOT`, then run GitDependencies in `--dry-run` mode only.
+- Capture exact missing file count and estimated bytes, without downloading the dependency payloads.
+- Do not use `--all`; do not run Setup.sh or UpdateDeps.sh; no full dependency download yet.
+
+No changes to master or PR #1. No paid services, engine build, APK, or device test.
