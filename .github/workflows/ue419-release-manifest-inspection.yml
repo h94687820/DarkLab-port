@@ -1,0 +1,46 @@
+name: UE 4.19 official dependency manifest inspection
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-release-manifest-inspection.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download and inspect Epic release asset
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          AUTH_B64="$(printf '%s' "x-access-token:$UE_SOURCE_TOKEN" | base64 -w0)"
+          curl -fsSL -H "Authorization: basic $AUTH_B64" \
+            "https://github.com/EpicGames/UnrealEngine/releases/download/4.19.0-release/Commit.gitdeps.xml" \
+            -o Commit.gitdeps.release.xml
+          unset AUTH_B64 UE_SOURCE_TOKEN
+          echo "ASSET_BYTES=$(stat -c%s Commit.gitdeps.release.xml)"
+          sha256sum Commit.gitdeps.release.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          p='Commit.gitdeps.release.xml'
+          root=ET.parse(p).getroot()
+          print('ROOT_TAG=', root.tag)
+          print('BASE_URL=', root.attrib.get('BaseUrl'))
+          files=root.findall('.//File')
+          blobs=root.findall('.//Blob')
+          packs=root.findall('.//Pack')
+          print('FILE_COUNT=', len(files))
+          print('BLOB_COUNT=', len(blobs))
+          print('PACK_COUNT=', len(packs))
+          for node in root.iter():
+              if node.tag.lower() in ('manifest','dependencies'):
+                  print('ROOT_ATTRIBUTES=', node.attrib)
+                  break
+          PY
