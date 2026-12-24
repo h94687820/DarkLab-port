@@ -2702,3 +2702,11 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - أضيف إلى .github/workflows/ue419-darklab-android-cook-checkpoint.yml فحص بعد اكتمال GitDependencies: يطبع Git tree entry وحجم blob، ويتحقق من وجود السكربت، ويستعيده من HEAD إذا كان مفقوداً، ثم يقارن SHA-256 للملف مع blob الأصلي. هذا يجعل فشل هذه المرحلة صريحاً وقابلاً للتشخيص قبل الانتقال إلى SDK أو checkpoint أو بناء UE4Editor-Cmd.
 - Workflow التعديل commit b6343fba89c81aff18d9bf691916c75557ff2562، وبدأ التشغيل 51656537484. عند تسجيل هذا القسم كان التشغيل في حالة queued؛ لم يتم بعد التحقق من نتيجة فحص UAT، ولم يبدأ بناء UE4Editor-Cmd أو Cook، ولا يوجد PAK/OBB جديد.
 - لم تتم إعادة Compile Android، ولم يتغير master، ولم يُدمج PR #1، ولم يبدأ Path B.
+
+
+## 127. تحديد سبب فشل Cook checkpoint بعد نجاح UAT integrity (2026-12-24)
+
+- التشغيل 51656537484 استعاد اعتماديات Unreal كاملة (29,915 مساراً، `REMAINING_MISSING_PATHS=0`) وتحقق من `RunUAT.sh` بنجاح: Git blob size 3,137 bytes وSHA-256 متطابق. كما نجح تنزيل وفحص نقطتي حفظ Android وGradle.
+- سبب الفشل كان في خطوة `Diagnose and validate restored checkpoints`: افترضت أن سكربت UAT موجود في المسار المطلق `$RUNNER_TEMP/ue419/Engine/...` دون اكتشاف جذر المصدر الفعلي. لذلك أعطت `MISSING_FILE` رغم نجاح فحص سلامة الملف في مرحلة سابقة. لم يبدأ بناء UE4Editor-Cmd أو Cook.
+- أصلح workflow commit `9bc87c1d09a8c9b03c2be5bd0e092d142960555c` بحيث يبحث عن `RunUAT.sh` داخل `$RUNNER_TEMP/ue419`، ويستنتج جذر UE من المسار الفعلي، ثم يتحقق من وجود `Build.sh` بجانبه. يمنع ذلك افتراض مسار غير مثبت.
+- لم يُنتج PAK/OBB، ولم تتم إعادة Compile Android، ولم يتغير master، ولم يدمج PR #1، ولم يبدأ Path B. يجب التحقق من التشغيل الجديد قبل متابعة بناء UE4Editor-Cmd وCook.
