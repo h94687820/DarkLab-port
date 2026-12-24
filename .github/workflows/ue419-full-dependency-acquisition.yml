@@ -38,7 +38,6 @@ jobs:
           unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
           export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
           test -d "$NDKROOT"
-          unset UE_SOURCE_TOKEN
 
           echo "=== Install GitDependencies build prerequisites ==="
           sudo apt-get update
