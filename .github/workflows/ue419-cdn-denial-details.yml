@@ -28,7 +28,7 @@ jobs:
           head -c 2048 /tmp/cdn-body.txt || true
           echo
           echo "=== Epic source manifest BaseUrl references ==="
-          git clone --quiet --depth 1 --branch 4.19.0-release "https://github.com/EpicGames/UnrealEngine.git" /tmp/ue419
+          git -c http.extraheader="AUTHORIZATION: basic $(printf \"x-access-token:%s\" \"$UE_SOURCE_TOKEN\" | base64 -w0)" clone --quiet --depth 1 --branch 4.19.0-release "https://github.com/EpicGames/UnrealEngine.git" /tmp/ue419
           grep -n -E 'BaseUrl|cdn\.unrealengine|baseurl|BaseURL' /tmp/ue419/Engine/Source/Programs/GitDependencies/Program.cs /tmp/ue419/Engine/Build/Commit.gitdeps.xml | head -80 || true
           echo "=== GitDependencies command-line options around URL handling ==="
           grep -n -E 'BaseUrl|BaseURL|baseurl|cdn\.unrealengine|UriBuilder|Download' /tmp/ue419/Engine/Source/Programs/GitDependencies/Program.cs | head -100 || true
