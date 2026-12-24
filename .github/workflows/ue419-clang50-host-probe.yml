@@ -20,6 +20,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "=== Install legacy runtime compatibility libraries ==="
+          sudo apt-get update
+          sudo apt-get install -y libtinfo5 libncurses5
           URL="https://releases.llvm.org/5.0.0/clang+llvm-5.0.0-linux-x86_64-ubuntu16.04.tar.xz"
           mkdir -p "$RUNNER_TEMP/llvm50"
           cd "$RUNNER_TEMP/llvm50"
