@@ -1840,3 +1840,15 @@ The test repeats the official Epic source checkout, official release manifest re
 The test removes each temporary pack after verification, so it is a validation probe rather than a partial bulk cache. Any HTTP failure, size mismatch, decompression failure, or hash mismatch stops the workflow. No full dependency acquisition is authorized by this test.
 
 No pack download result is claimed yet; the run is queued. No engine build, project build/cook, APK, installation, or phone test. `master` unchanged; PR #1 unmerged; no paid service used.
+
+
+## 76. Acquisition-test workflow expression escaping corrected — 2026-12-24
+
+A source review immediately after creating the controlled acquisition workflow found that JavaScript raw-string construction had preserved escape backslashes before GitHub expression markers and the Bash `PIPESTATUS` expansion. Those backslashes would have prevented the intended environment/artifact expressions and pipeline status expansion from working correctly.
+
+Correction:
+- Removed the unintended backslashes from all `${...` expressions in the workflow source.
+- Confirmed the workflow now contains the normal GitHub Actions expressions and Bash `${PIPESTATUS[0]}`.
+- Corrected workflow commit: `f863f01fb9a0bef692b92e0cb9db5d406f73473d`.
+
+The earlier run triggered from the pre-correction commit is not considered a valid acquisition test. The corrected push triggers a fresh run; only that run's logs will determine whether the ten-pack test passes. No bulk dependency download has been performed.
