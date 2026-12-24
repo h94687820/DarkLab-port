@@ -1,0 +1,170 @@
+name: UE 4.19 DarkLab Android package from checkpoint
+
+on:
+  workflow_dispatch:
+    inputs:
+      checkpoint_run_id:
+        description: "Run ID of a failed Android build that uploaded darklab-android-gradle-checkpoint"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  package-from-checkpoint:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Download saved Gradle packaging checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: darklab-android-gradle-checkpoint
+          path: Intermediate/Android/APK/gradle
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.checkpoint_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify checkpoint contents
+        id: checkpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_ROOT="$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle"
+          test -f "$GRADLE_ROOT/gradlew"
+          test -f "$GRADLE_ROOT/build.gradle"
+          test -d "$GRADLE_ROOT/app"
+          chmod +x "$GRADLE_ROOT/gradlew"
+          echo "=== Checkpoint inventory ==="
+          find "$GRADLE_ROOT" -type f \( -name '*.so' -o -name '*.aar' -o -name '*.jar' \) -printf '%P %s bytes\\n' | sort
+          SO_COUNT="$(find "$GRADLE_ROOT" -type f -name '*.so' | wc -l)"
+          echo "CHECKPOINT_SO_COUNT=$SO_COUNT"
+          test "$SO_COUNT" -gt 0
+          echo "RESULT=GRADLE_CHECKPOINT_RESTORED"
+
+      - name: Set up JDK 17 for Android SDK tools
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          architecture: x64
+
+      - name: Install Android SDK API 26 and Build Tools 26.0.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools" "$RUNNER_TEMP/android-cli"
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 --output "$RUNNER_TEMP/android-cli/commandlinetools.zip" https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $RUNNER_TEMP/android-cli/commandlinetools.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/android-cli/commandlinetools.zip" -d "$RUNNER_TEMP/android-cli/unpacked"
+          mv "$RUNNER_TEMP/android-cli/unpacked/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          mkdir -p "$HOME/.android"
+          touch "$HOME/.android/repositories.cfg"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          java -version
+          "$SDKMANAGER" --version
+          set +e
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses 2>&1 | tee "$RUNNER_TEMP/sdkmanager-licenses.log"
+          PIPE_RESULTS=("${PIPESTATUS[@]}")
+          set -o pipefail
+          set -e
+          test "${PIPE_RESULTS[1]}" -eq 0
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-26" "build-tools;26.0.2" "platform-tools"
+          mkdir -p "$SDK_ROOT/extras"
+          test -f "$SDK_ROOT/platforms/android-26/android.jar"
+          test -x "$SDK_ROOT/build-tools/26.0.2/aapt"
+          test -x "$SDK_ROOT/build-tools/26.0.2/zipalign"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "RESULT=CHECKPOINT_ANDROID_SDK_READY"
+
+      - name: Restore checksum-verified NDK r12b
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fLsS --retry 3 https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip -o "$RUNNER_TEMP/ndk-r12b.zip"
+          echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  $RUNNER_TEMP/ndk-r12b.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/ndk-r12b.zip" -d "$RUNNER_TEMP"
+          NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
+          test -d "$NDKROOT/platforms"
+          test -d "$NDKROOT/platforms/android-21"
+          test -x "$NDKROOT/toolchains/arm-linux-androideabi-4.9/prebuilt/linux-x86_64/bin/arm-linux-androideabi-g++"
+          echo "NDKROOT=$NDKROOT" >> "$GITHUB_ENV"
+          echo "=== NDK platform directories ==="
+          find "$NDKROOT/platforms" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | sort -V
+          echo "RESULT=CHECKPOINT_NDK_R12B_READY"
+
+      - name: Set up JDK 8 for legacy Gradle packaging
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          architecture: x64
+
+      - name: Rebind checkpoint to this runner and package APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_ROOT="$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle"
+          test -x "$GRADLE_ROOT/gradlew" || chmod +x "$GRADLE_ROOT/gradlew"
+          python3 - "$GRADLE_ROOT/local.properties" "$ANDROID_HOME" "$NDKROOT" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          values = {}
+          if path.exists():
+              for line in path.read_text(errors="replace").splitlines():
+                  if "=" in line and not line.lstrip().startswith("#"):
+                      key, value = line.split("=", 1)
+                      values[key.strip()] = value.strip()
+          values["sdk.dir"] = sys.argv[2]
+          values["ndk.dir"] = sys.argv[3]
+          path.write_text("\\n".join(f"{k}={v}" for k, v in values.items()) + "\\n")
+          print("CHECKPOINT_LOCAL_PROPERTIES_REBOUND")
+          PY
+          cat "$GRADLE_ROOT/local.properties"
+          test -d "$NDKROOT/platforms"
+          test -f "$ANDROID_HOME/platforms/android-26/android.jar"
+          java -version
+          cd "$GRADLE_ROOT"
+          set +e
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/checkpoint-gradle.log"
+          GRADLE_STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "CHECKPOINT_GRADLE_EXIT_CODE=$GRADLE_STATUS"
+          if [ "$GRADLE_STATUS" -ne 0 ]; then
+            echo "RESULT=CHECKPOINT_GRADLE_PACKAGING_FAILED"
+            exit "$GRADLE_STATUS"
+          fi
+          APK="$(find "$GRADLE_ROOT/app/build/outputs" -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cp "$APK" "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk"
+          "$ANDROID_HOME/build-tools/26.0.2/aapt" dump badging "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" | tee "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "package: name='com.darklab.port'" "$RUNNER_TEMP/apk-badging.txt"
+          "$ANDROID_HOME/build-tools/26.0.2/zipalign" -c 4 "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk"
+          unzip -l "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" | grep -E 'lib/(armeabi-v7a|arm64-v8a)/libUE4.so'
+          echo "RESULT=DARKLAB_ANDROID_APK_ASSEMBLED_FROM_CHECKPOINT"
+
+      - name: Upload APK built from checkpoint
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-android-development-apk
+          path: artifacts/DarkLab-Android-Development.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Preserve checkpoint packaging diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-darklab-checkpoint-packaging-diagnostics
+          path: |
+            ${{ runner.temp }}/sdkmanager-licenses.log
+            ${{ runner.temp }}/checkpoint-gradle.log
+            ${{ runner.temp }}/apk-badging.txt
+          if-no-files-found: ignore
+          retention-days: 7
