@@ -863,3 +863,30 @@ Limitations remain:
 - Runner installations are ephemeral and are recreated for each workflow run.
 
 No changes to project source, master, or PR #1; no paid services used.
+
+
+## 31. UE 4.19 Linux host source inspection — initial findings and package verification in progress — 2026-12-24
+
+Epic source inspected at tag `4.19.0-release`, peeled source commit `8e4560b8c22b309e73ff0ce90377742c3dfe13cc`. The sparse checkout was approximately 38 MB; no full engine source or large third-party payload was downloaded.
+
+Source files inspected include:
+- `Engine/Build/BatchFiles/Linux/Setup.sh`
+- `Engine/Build/BatchFiles/Linux/Build.sh`
+- `Engine/Build/BatchFiles/Linux/GenerateProjectFiles.sh`
+- Linux dependency scripts and UBT/AutomationTool source references.
+
+Findings:
+1. UE 4.19's Linux Setup.sh selects a legacy host dependency set by distro version. For Ubuntu versions outside its specifically enumerated older releases, it falls through to a default set that includes `clang-5.0`, `lld-5.0`, `mono-xbuild`, `mono-dmcs`, several Mono framework packages, and `build-essential`.
+2. The script explicitly notes Clang 5.0 as the compiler family for the newer Ubuntu branch in this 2017-era source. Its documented Ubuntu 16.04 branch instead uses Clang 3.8. Ubuntu 22.04 is not an explicitly validated target in this old script.
+3. Linux Build.sh compiles UnrealBuildTool with `xbuild` targeting .NET Framework v4.5, then runs UnrealBuildTool under Mono. A present `dotnet` command alone is not a replacement for this legacy build path.
+4. Setup.sh enforces Mono major version >= 3 and, for GitHub source checkouts, invokes Linux GitDependencies.sh to fetch additional dependencies.
+5. Initial runner command discovery found clang/clang++, gcc/g++, cmake, make, mono, dotnet, and perl, but no python2. This only records command presence, not compiler/runtime compatibility. The exact installed versions and availability of the old package names are being checked in a follow-up run.
+6. Linux third-party source checkout was sparse and only exposed a small LibCxx header subtree at the inspected depth; this does not mean the full third-party dependency set is present.
+7. A first attempt to extend the inspection workflow produced malformed YAML/shell content and GitHub rejected that workflow revision before a job was created. The workflow was rewritten cleanly; no engine/project source was changed by that failure.
+
+Current corrected package/dependency inspection run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51534759196
+Job ID: `159269281736`
+At the time of this report update the job was still in progress. Do not treat package availability or the final host compatibility verdict as established until its logs are checked.
+
+No full engine setup, third-party dependency download, engine compilation, project build, cook, APK packaging, or device test has been attempted. No paid services used; master and PR #1 remain untouched.
