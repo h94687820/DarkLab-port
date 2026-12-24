@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check stored token can read Epic UE 4.19 ref
+      - name: Diagnose Epic UE 4.19 repository access
         shell: bash
         env:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
@@ -24,24 +24,37 @@ jobs:
           set +x
           if [ -z "${UE_SOURCE_TOKEN:-}" ]; then
             echo "RESULT=SECRET_MISSING"
-            echo "The UE_SOURCE_TOKEN Actions secret is not available to this workflow."
             exit 2
           fi
 
-          # Personal access tokens use the GitHub account username for HTTPS basic auth.
-          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          TOKEN="$UE_SOURCE_TOKEN"
           unset UE_SOURCE_TOKEN
 
+          # First query repository metadata; report only HTTP status and GitHub's
+          # generic error message, never response headers or credential material.
+          API_BODY="$(mktemp)"
+          API_STATUS="$(curl -sS -u "h94687820:$TOKEN" -o "$API_BODY" -w '%{http_code}' https://api.github.com/repos/EpicGames/UnrealEngine)"
+          echo "API_HTTP_STATUS=$API_STATUS"
+          API_MESSAGE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("message", "repository metadata returned"))' "$API_BODY" 2>/dev/null || echo "Unrecognized API response")"
+          echo "API_MESSAGE=$API_MESSAGE"
+          rm -f "$API_BODY"
+
+          # Then test the exact UE 4.19 ref through Git HTTPS.
+          AUTH_HEADER="$(printf 'h94687820:%s' "$TOKEN" | base64 -w 0)"
+          unset TOKEN
           set +e
-          REF_LINE="$(GIT_TERMINAL_PROMPT=0 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" ls-remote https://github.com/EpicGames/UnrealEngine.git refs/heads/4.19.0-release 2>/dev/null)"
+          REF_LINE="$(GIT_TERMINAL_PROMPT=0 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" ls-remote https://github.com/EpicGames/UnrealEngine.git refs/heads/4.19.0-release 2>&1)"
           GIT_STATUS=$?
           unset AUTH_HEADER
           set -e
 
-          if [ "$GIT_STATUS" -eq 0 ] && [ -n "$REF_LINE" ]; then
+          if [ "$GIT_STATUS" -eq 0 ] && printf '%s' "$REF_LINE" | grep -q 'refs/heads/4.19.0-release'; then
             printf '%s\n' "$REF_LINE" | awk '{print "RESULT=ACCESS_GRANTED"; print "REF=" $2; print "COMMIT=" $1}'
           else
-            echo "RESULT=ACCESS_DENIED_OR_TOKEN_NOT_AUTHORIZED"
+            echo "RESULT=GIT_ACCESS_FAILED"
+            # Git's diagnostic text does not contain the credential; keep only
+            # the final diagnostic lines and do not print HTTP headers.
+            printf '%s\n' "$REF_LINE" | tail -n 5
             echo "No source files were downloaded."
             exit 1
           fi
