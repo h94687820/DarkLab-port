@@ -2518,3 +2518,13 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Updated the package-only workflow to enumerate Gradle output files, search for .apk files throughout the saved Gradle project (not only app/build/outputs), and print build output directories if no APK is found. This is a diagnostic hardening and recovery change; it reuses the same checkpoint and does not rebuild UE or reacquire dependencies.
 - Workflow update commit: 435c54a7c2e3b6c9a63a7ae1bd9462882d6a6e36. A new package-only run is triggered by this workflow change.
 - The generated APK has not yet been independently validated for package ID, zip alignment, or both ABI libraries, and no device test has occurred. master remains unchanged; PR #1 remains unmerged; Path B has not started.
+
+
+## 111. Gradle assembleDebug succeeds but APK is not in the expected output tree (2026-12-24)
+- Package-only run: https://github.com/h94687820/DarkLab-port/actions/runs/51606149985 (run 51606149985, job 159506634572).
+- Checkpoint download, integrity/contents validation, JDK 17, Android SDK API 26 / Build Tools 26.0.2, NDK r12b, and JDK 8 all passed.
+- Gradle completed :app:packageDebug and :app:assembleDebug with BUILD SUCCESSFUL; exit code 0.
+- Despite successful task completion, app/build/outputs contained only the manifest merger report and no .apk. The workflow's full Gradle-root search therefore found no APK. This is not a Gradle compilation or dependency-resolution failure; it is an output-location/packaging configuration issue that remains unresolved.
+- Updated the package-only workflow to search the entire GitHub Actions workspace for APK/AAB outputs, and if none are found, emit a detailed inventory of app/build files plus Gradle output-related configuration. This will determine whether UE's generated Gradle project directs package output outside the Gradle root or whether the legacy task completed without emitting an artifact.
+- Workflow change commit: 371c71b3b64231c82b79eb4eba112085c605d5c4. A new package-only run is triggered from the same 1.965 GB checkpoint; no UE source/dependency rebuild is intended.
+- No APK artifact has been produced for download or validated; no device test. master remains unchanged, PR #1 remains unmerged, Path B has not started.
