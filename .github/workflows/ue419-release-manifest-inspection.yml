@@ -14,17 +14,28 @@ jobs:
   inspect:
     runs-on: ubuntu-22.04
     steps:
-      - name: Download and inspect Epic release asset
+      - name: Download official Epic release asset through GitHub API
         env:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          AUTH_B64="$(printf '%s' "x-access-token:$UE_SOURCE_TOKEN" | base64 -w0)"
-          curl -fsSL -H "Authorization: basic $AUTH_B64" \
-            "https://github.com/EpicGames/UnrealEngine/releases/download/4.19.0-release/Commit.gitdeps.xml" \
+          test -n "$UE_SOURCE_TOKEN"
+          curl -fsSL \
+            -H "Authorization: Bearer $UE_SOURCE_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.19.0-release" \
+            -o release.json
+          ASSET_ID="$(python3 -c "import json; d=json.load(open('release.json')); a=[x for x in d['assets'] if x['name']=='Commit.gitdeps.xml']; assert len(a)==1; print(a[0]['id'])")"
+          echo "OFFICIAL_ASSET_ID=$ASSET_ID"
+          curl -fLsS \
+            -H "Authorization: Bearer $UE_SOURCE_TOKEN" \
+            -H "Accept: application/octet-stream" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/EpicGames/UnrealEngine/releases/assets/$ASSET_ID" \
             -o Commit.gitdeps.release.xml
-          unset AUTH_B64 UE_SOURCE_TOKEN
+          unset UE_SOURCE_TOKEN
           echo "ASSET_BYTES=$(stat -c%s Commit.gitdeps.release.xml)"
           sha256sum Commit.gitdeps.release.xml
           python3 - <<'PY'
@@ -33,12 +44,9 @@ jobs:
           root=ET.parse(p).getroot()
           print('ROOT_TAG=', root.tag)
           print('BASE_URL=', root.attrib.get('BaseUrl'))
-          files=root.findall('.//File')
-          blobs=root.findall('.//Blob')
-          packs=root.findall('.//Pack')
-          print('FILE_COUNT=', len(files))
-          print('BLOB_COUNT=', len(blobs))
-          print('PACK_COUNT=', len(packs))
+          print('FILE_COUNT=', len(root.findall('.//File')))
+          print('BLOB_COUNT=', len(root.findall('.//Blob')))
+          print('PACK_COUNT=', len(root.findall('.//Pack')))
           for node in root.iter():
               if node.tag.lower() in ('manifest','dependencies'):
                   print('ROOT_ATTRIBUTES=', node.attrib)
