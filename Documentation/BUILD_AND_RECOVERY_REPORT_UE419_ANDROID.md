@@ -1181,3 +1181,7 @@ Run `51538934637` completed successfully on Ubuntu 22.04.5. It checked out the f
 The size-inventory stage did **not** produce valid totals: its regular expression was over-escaped and matched zero `Add` lines, even though the raw dry-run log clearly contains thousands. The workflow's final PASS marker therefore only reflects the current script's flawed assertion (zero unmatched paths is vacuously true), and must not be treated as an inventory success.
 
 Corrected the parser to match the literal `Add ` prefix in commit `063b594f05b56521943fd2cd1e7932a5a390eff8`. A new run must verify a nonzero path count and complete File/Blob/Pack mapping before any dependency download is considered. This remains a dry-run-only process.
+
+### Section 42 follow-up — parser line serialization defect
+
+The first parser correction was serialized with a truncated Python line, so GitHub rejected the workflow before creating a job (`51539223161`, no jobs). Replaced the entire parser line rather than applying a substring replacement in commit `9d2fefc731b1f77268a2f73f816cba9b6661b510`. The corrected line is anchored to the literal `Add ` prefix. Awaiting the next run; no dependency payload downloads have occurred.
