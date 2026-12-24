@@ -97,3 +97,5 @@ jobs:
           df -h /
           git config --local --unset http.https://github.com/.extraheader || true
           echo "RESULT=UE419_LINUX_HOST_REQUIREMENTS_INSPECTION_COMPLETE"
+
+# Trigger inspection after initial workflow commit.
