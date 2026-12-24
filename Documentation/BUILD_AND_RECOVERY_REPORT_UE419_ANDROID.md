@@ -2132,3 +2132,29 @@ Diagnostics artifact: [17754423270](https://github.com/h94687820/DarkLab-port/ac
 Next gate: inspect UE4.19 target/build scripts and construct a bounded build test that compiles the required engine/project targets before attempting Android packaging. Do not claim APK success until an APK is produced and tested on the user's phone.
 
 `master` remains unchanged; PR #1 remains Draft and unmerged; Path B has not started; no paid service was used.
+
+
+## 93. إعداد اختبار ترجمة C++ لهدف DarkLab على Linux — 2026-12-24
+
+بعد نجاح UBT وتوليد ملفات المشروع، تمت مراجعة هدفَي المشروع:
+- `Source/DarkLab.Target.cs`: نوع الهدف `Game`، ويضيف وحدة `DarkLab`.
+- `Source/DarkLabEditor.Target.cs`: نوع الهدف `Editor`، ويضيف وحدة `DarkLab`.
+
+تم إعداد Workflow جديد:
+`.github/workflows/ue419-darklab-linux-build-smoke.yml`
+
+الاختبار يستعيد مصدر UE 4.19 واعتماديات Linux + Android الرسمية داخل المهمة نفسها، ويتحقق من عدم وجود مسارات اعتماديات ناقصة، ثم يجهز Clang/LLD 5.0.0 ويشغل:
+`Engine/Build/BatchFiles/Linux/Build.sh DarkLab Linux Development -project=... -NoHotReloadFromIDE`
+
+الغرض هو اختبار ترجمة وربط كود اللعبة ووحدات المحرك اللازمة لهدف Game على Linux قبل الانتقال إلى Android. هذا ليس بناء APK ولا اختباراً على الهاتف، ولا يحل محل بناء Android النهائي. كما أن هذا الهدف Linux لا يثبت بعد أن Android toolchain صالح للتغليف.
+
+إجراءات الحماية:
+- كل استعادة الاعتماديات والبناء في job واحد بسبب مؤقتية Runner.
+- فحص مساحة القرص قبل الاستعادة وقبل C++ build.
+- التحقق من أن Clang المختار هو LLVM 5.0.0 الفعلي.
+- حفظ سجلات GitDependencies والبناء وملفات الخرج كـ Artifact تشخيصي.
+- عدم تشغيل `UpdateDeps.sh` أو `git clean -xfd`.
+- عدم تعديل `master` أو دمج PR #1 أو بدء Path B.
+
+Commit إضافة Workflow: 6bcb1b56e2a665f03faa8b37b2e6c2ac68550ecb
+الحالة عند إعداد هذا القسم: تم إنشاء Workflow على فرع `ci/free-runner-preflight`، والنتيجة تنتظر تشغيل GitHub Actions ومراجعة السجل. لا يُعلن نجاح ترجمة C++ إلا بعد ظهور علامة `RESULT=DARKLAB_LINUX_DEVELOPMENT_CPP_BUILD_PASS` والتحقق من ملف الخرج.
