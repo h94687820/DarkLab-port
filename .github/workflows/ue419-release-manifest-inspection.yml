@@ -35,7 +35,6 @@ jobs:
           git sparse-checkout set Engine/Source/Programs/GitDependencies Engine/Source/Programs/DotNETCommon Engine/Build/BatchFiles Engine/Build
           GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
           git sparse-checkout disable
-          git config --local --unset http.https://github.com/.extraheader
           echo "=== Install NDK r12b to activate Android dependency selection ==="
           curl -fLsS --retry 3 https://dl.google.com/android/repository/android-ndk-r12b-linux-x86_64.zip -o "$RUNNER_TEMP/ndk.zip"
           echo "170a119bfa0f0ce5dc932405eaa3a7cc61b27694  $RUNNER_TEMP/ndk.zip" | sha1sum -c -
