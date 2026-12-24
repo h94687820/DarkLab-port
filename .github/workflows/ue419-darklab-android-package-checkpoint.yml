@@ -144,8 +144,20 @@ jobs:
             echo "RESULT=CHECKPOINT_GRADLE_PACKAGING_FAILED"
             exit "$GRADLE_STATUS"
           fi
-          APK="$(find "$GRADLE_ROOT/app/build/outputs" -type f -name '*.apk' -print -quit)"
-          test -n "$APK"
+          echo "=== APK output discovery ==="
+          echo "Configured app output directory:"
+          if [ -d "$GRADLE_ROOT/app/build/outputs" ]; then
+            find "$GRADLE_ROOT/app/build/outputs" -maxdepth 6 -type f -printf '%p %s bytes\\n' | sort
+          else
+            echo "app/build/outputs does not exist"
+          fi
+          APK="$(find "$GRADLE_ROOT" -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "No APK found under checkpoint Gradle root; listing build output directories:"
+            find "$GRADLE_ROOT/app/build" -maxdepth 5 -type d -print | sort || true
+            exit 1
+          fi
+          echo "DISCOVERED_APK=$APK"
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
           cp "$APK" "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk"
           "$ANDROID_HOME/build-tools/26.0.2/aapt" dump badging "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" | tee "$RUNNER_TEMP/apk-badging.txt"
