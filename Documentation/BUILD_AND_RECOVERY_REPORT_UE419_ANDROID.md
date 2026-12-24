@@ -1968,3 +1968,12 @@ The first official LLVM 5.0.0 probe run [51549779324](https://github.com/h946878
 The probe workflow was corrected in commit `e6ced0246159e06afd42a7dec9728a7fda967143`: it now inspects machine-readable GPG status, requires a `VALIDSIG` record matching the pinned full fingerprint, and rejects `BADSIG`, `ERRSIG`, `NO_PUBKEY`, or `REVKEYSIG`. The key-expiration warning alone is accepted because the detached signature is from 2017 and verifies against the expected key. This does not skip cryptographic signature verification. New run(s) triggered by the correction: [51549974536](https://github.com/h94687820/DarkLab-port/actions/runs/51549974536) and [51549974526](https://github.com/h94687820/DarkLab-port/actions/runs/51549974526); inspect the final job result before treating the compiler as usable.
 
 Next gate remains extraction, Clang/LLD version checks, and a native C++ compile/link test. No UE engine build or APK build has started.
+
+
+## 85. Second Clang probe failure isolated to archive extraction stage — 2026-12-24
+
+The corrected signature-check run [51549974526](https://github.com/h94687820/DarkLab-port/actions/runs/51549974526) again failed, but this time the GPG stage passed. Its machine-readable output contains `VALIDSIG` with the pinned full fingerprint `B6C8F98282B944E3B0D5C2530FC3042E345AD05D`; GPG exit code was 0. The official archive download and SHA-256 were also reproduced exactly: 258,836,764 bytes; SHA-256 `171968549a12d8cf1e308004a1c31450f663359731e1524b952665f80149284b`.
+
+The failure occurs after SHA-256 output, at the archive extraction command (`tar -xf llvm50.tar.xz`). No Clang version or C++ compile test ran. The previous run did not capture tar's stderr, so its exact extraction error is not yet known. The workflow was amended in commit `2ad3f9b78f86f6b4acf4326c77168f00723896e7` to test the xz stream, list archive entries, capture and print extraction diagnostics, record the exit code and disk state, and upload the extraction log. Diagnostic run: [51550143938](https://github.com/h94687820/DarkLab-port/actions/runs/51550143938), queued at report update time.
+
+This is a packaging/extraction-stage failure, not evidence of compiler incompatibility. The cryptographic signature check is now passing. No engine build has started.
