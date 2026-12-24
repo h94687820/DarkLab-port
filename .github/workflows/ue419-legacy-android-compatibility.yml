@@ -1,0 +1,100 @@
+name: UE 4.19 Legacy Android Compatibility Inspection
+
+on:
+  push:
+    branches:
+      - ci/free-runner-preflight
+    paths:
+      - .github/workflows/ue419-legacy-android-compatibility.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Inspect UE 4.19 legacy toolchain expectations against runner SDK/NDK
+        shell: bash
+        env:
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          if [ -z "${UE_SOURCE_TOKEN:-}" ]; then
+            echo "RESULT=SECRET_MISSING"
+            exit 2
+          fi
+          AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w 0)"
+          unset UE_SOURCE_TOKEN
+          mkdir -p "$RUNNER_TEMP/ue419-compat"
+          cd "$RUNNER_TEMP/ue419-compat"
+          GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
+          cd Engine
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
+          unset AUTH_HEADER
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
+
+          echo "=== UE Android toolchain source: NDK and compiler selection ==="
+          sed -n '90,245p' Engine/Source/Programs/UnrealBuildTool/Platform/Android/AndroidToolChain.cs
+          echo "=== UE Android toolchain source: STL and NDK version assumptions ==="
+          sed -n '350,450p' Engine/Source/Programs/UnrealBuildTool/Platform/Android/UEBuildAndroid.cs
+          echo "=== Linux setup documentation ==="
+          sed -n '1,220p' Engine/Build/BatchFiles/Linux/README.md
+          echo "=== Linux Setup.sh dependency behavior ==="
+          sed -n '1,240p' Engine/Build/BatchFiles/Linux/Setup.sh
+          echo "=== Git dependency downloader behavior ==="
+          sed -n '1,220p' Engine/Build/BatchFiles/Linux/GitDependencies.sh
+
+          echo "=== Runner Android SDK package directories ==="
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          echo "SDK_ROOT=$SDK"
+          if [ -n "$SDK" ] && [ -d "$SDK" ]; then
+            for d in platforms build-tools platform-tools ndk; do
+              echo "-- $d --"
+              find "$SDK/$d" -mindepth 1 -maxdepth 2 -type d 2>/dev/null | sort | head -n 100 || true
+            done
+            echo "-- SDK package metadata --"
+            find "$SDK" -maxdepth 3 -type f \( -name source.properties -o -name package.xml \) -print | head -n 80
+          fi
+
+          echo "=== NDK 27 legacy-path compatibility checks ==="
+          NDK="${ANDROID_NDK_HOME:-}"
+          echo "NDK_ROOT=$NDK"
+          if [ -n "$NDK" ] && [ -d "$NDK" ]; then
+            for p in \
+              toolchains/arm-linux-androideabi-4.9 \
+              toolchains/aarch64-linux-android-4.9 \
+              sources/cxx-stl/gnu-libstdc++/4.9 \
+              sources/android/native_app_glue \
+              platforms/android-21/arch-arm \
+              platforms/android-21/arch-arm64 \
+              toolchains/llvm; do
+              if [ -e "$NDK/$p" ]; then echo "PRESENT $p"; else echo "MISSING $p"; fi
+            done
+            cat "$NDK/source.properties" 2>/dev/null || true
+          fi
+
+          echo "=== Java installations on runner ==="
+          ls -la /usr/lib/jvm 2>/dev/null || true
+          update-alternatives --list java 2>/dev/null || true
+
+          echo "=== Project Android settings ==="
+          cd "$GITHUB_WORKSPACE"
+          git clone --depth=1 --branch ci/free-runner-preflight "https://github.com/h94687820/DarkLab-port.git" Project 2>/dev/null || true
+          if [ -f Project/Config/DefaultEngine.ini ]; then
+            grep -nEi 'Android|SDKAPILevel|NDKAPILevel|MinSDK|TargetSDK|PackageName|Architectures|BuildConfiguration' Project/Config/DefaultEngine.ini | head -n 120 || true
+          else
+            echo "Project config not available in this step checkout; source-side settings are still inspected."
+          fi
+
+          cd "$RUNNER_TEMP/ue419-compat/Engine"
+          git config --local --unset http.https://github.com/.extraheader || true
+          echo "=== Resource state ==="
+          du -sh .
+          df -h /
+          free -h
+          echo "RESULT=LEGACY_ANDROID_COMPATIBILITY_INSPECTION_COMPLETE"
+          echo "No toolchains were installed, no engine dependencies downloaded, and no compilation was started."
