@@ -133,4 +133,19 @@ jobs:
           du -sh .
           df -h /
           git config --local --unset http.https://github.com/.extraheader || true
+          echo "=== Epic native Linux toolchain installer details ==="
+          if [ -f Engine/Build/BatchFiles/Linux/Setup.sh ]; then
+            sed -n '1,360p' Engine/Build/BatchFiles/Linux/Setup.sh
+          fi
+          echo "=== Native toolchain version and URL references ==="
+          rg -n -i --no-messages 'clang|toolchain|centos|cdn\.unrealengine|wget|curl|tar|ToolchainVersion|LINUX_MULTIARCH_ROOT' \
+            Engine/Build/BatchFiles/Linux Engine/Source/Programs/UnrealBuildTool/Platform/Linux | head -1000
+          echo "=== Official native toolchain URLs found in source ==="
+          rg -o 'https?://[^ "'\''<>)]+' Engine/Build/BatchFiles/Linux | sort -u | tee "$RUNNER_TEMP/epic-linux-toolchain-urls.txt" || true
+          while IFS= read -r url; do
+            case "$url" in *unrealengine.com*|*amazonaws.com*) echo "--- $url"; curl -ILsS --max-time 25 "$url" | sed -n '1,24p' || true ;; esac
+          done < "$RUNNER_TEMP/epic-linux-toolchain-urls.txt"
+          echo "=== Native toolchain installer package metadata ==="
+          apt-cache policy clang-5.0 lld-5.0 clang lld
+          echo "=== End native toolchain inspection ==="
           echo "RESULT=UE419_LINUX_HOST_REQUIREMENTS_INSPECTION_COMPLETE"
