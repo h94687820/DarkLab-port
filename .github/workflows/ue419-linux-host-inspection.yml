@@ -42,7 +42,6 @@ jobs:
           unset UE_SOURCE_TOKEN
           mkdir -p "$RUNNER_TEMP/ue419-host-inspect"
           cd "$RUNNER_TEMP/ue419-host-inspect"
-
           GIT_LFS_SKIP_SMUDGE=1 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" clone --filter=blob:none --no-checkout --depth=1 --branch 4.19.0-release https://github.com/EpicGames/UnrealEngine.git Engine
           cd Engine
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH_HEADER"
@@ -59,60 +58,30 @@ jobs:
             Engine/Source/ThirdParty/NotForLicensees
           GIT_LFS_SKIP_SMUDGE=1 git checkout --detach 4.19.0-release
 
-          echo "=== Linux build scripts and setup scripts ==="
-          find Engine/Build/BatchFiles -type f | sort | head -500
-          echo "=== Setup/build script excerpts ==="
-          for f in \
-            Engine/Build/BatchFiles/Linux/Setup.sh \
-            Engine/Build/BatchFiles/Linux/Build.sh \
-            Engine/Build/BatchFiles/Linux/GenerateProjectFiles.sh \
-            Engine/Build/BatchFiles/RunUAT.sh \
-            Engine/Build/BatchFiles/Build.sh \
-            Setup.sh \
-            GenerateProjectFiles.sh; do
-            if [ -f "$f" ]; then
-              echo "--- $f ---"
-              sed -n '1,280p' "$f"
-            fi
-          done
+          echo "=== Linux build scripts ==="
+          find Engine/Build/BatchFiles/Linux -maxdepth 2 -type f | sort
 
-          echo "=== Host dependency and compiler references ==="
-          sudo apt-get update
-          sudo apt-get install -y ripgrep
-          rg -n -i --no-messages --glob '*.{sh,cs,cpp,h,txt,xml,json,ini,py,md}' \
-            'clang(-[0-9.]+)?|gcc|g\+\+|cmake|make|mono|dotnet|python2|python3|libc6|glibc|libstdc\+\+|icu|SDL|vulkan|openssl|zlib|libcurl|libtinfo|libncurses|CodeWorks|AndroidWorks|SetupAndroid|NDKROOT|ANDROID_HOME|JAVA_HOME|Gradle' \
-            Engine/Build/BatchFiles Engine/Source/Programs Engine/Source/ThirdParty/Linux \
-            > "$RUNNER_TEMP/ue419-linux-host-refs.txt"
-          test -s "$RUNNER_TEMP/ue419-linux-host-refs.txt"
-          echo "HOST_REFERENCE_MATCH_COUNT=$(wc -l < "$RUNNER_TEMP/ue419-linux-host-refs.txt")"
-          sed -n '1,1400p' "$RUNNER_TEMP/ue419-linux-host-refs.txt"
+          echo "=== Setup.sh dependency selection ==="
+          sed -n '80,235p' Engine/Build/BatchFiles/Linux/Setup.sh
+          echo "=== Build.sh ==="
+          sed -n '1,180p' Engine/Build/BatchFiles/Linux/Build.sh
+          echo "=== GenerateProjectFiles.sh ==="
+          sed -n '1,220p' Engine/Build/BatchFiles/Linux/GenerateProjectFiles.sh
 
-          echo "=== Actual compiler and Mono versions ==="
+          echo "=== Compiler and Mono versions on runner ==="
           clang --version || true
           clang++ --version || true
           gcc --version | head -2 || true
-          mono --version | head -5 || true
+          mono --version | head -6 || true
           for tool in xbuild msbuild resgen resgen2 lld ld.lld; do
             printf '%-12s' "$tool"
             command -v "$tool" || true
           done
 
-          echo "=== Ubuntu package availability for UE 4.19 setup defaults ==="
+          echo "=== Ubuntu package availability ==="
+          sudo apt-get update
           apt-cache policy clang-5.0 lld-5.0 mono-xbuild mono-devel build-essential
-          apt-cache search '^clang-5.0$|^lld-5.0$|^mono-xbuild
-          echo "=== Engine version and target platform metadata ==="
-          find Engine -maxdepth 5 -type f \( -iname '*Build.version' -o -iname '*ToolChain*.cs' -o -iname '*Linux*.xml' -o -iname '*Linux*.ini' \) -print | head -300
-
-          echo "=== Checkout footprint and cleanup ==="
-          du -sh .
-          df -h /
-          git config --local --unset http.https://github.com/.extraheader || true
-          echo "RESULT=UE419_LINUX_HOST_REQUIREMENTS_INSPECTION_COMPLETE"
-
-# Trigger inspection after initial workflow commit.
-
-
-          echo "=== Git dependency and third-party update scripts ==="
+          echo "=== Dependency acquisition scripts ==="
           for f in \
             Engine/Build/BatchFiles/Linux/GitDependencies.sh \
             Engine/Build/BatchFiles/Linux/UpdateDeps.sh \
@@ -120,19 +89,22 @@ jobs:
             Engine/Build/BatchFiles/Linux/dpkg-query.tps; do
             if [ -f "$f" ]; then
               echo "--- $f ---"
-              sed -n '1,300p' "$f"
+              sed -n '1,280p' "$f"
             fi
           done
 
-          echo "=== Bundled Linux toolchain/dependency directories ==="
-          find Engine/Source/ThirdParty/Linux -maxdepth 4 -type d 2>/dev/null | sort | head -500
-          echo "=== Engine version and target platform metadata ==="
-          find Engine -maxdepth 5 -type f \( -iname '*Build.version' -o -iname '*ToolChain*.cs' -o -iname '*Linux*.xml' -o -iname '*Linux*.ini' \) -print | head -300
+          echo "=== Android and host dependency references ==="
+          sudo apt-get install -y ripgrep
+          rg -n -i --no-messages --glob '*.{sh,cs,cpp,h,txt,xml,json,ini,py,md}' \
+            'CodeWorks|AndroidWorks|SetupAndroid|NDKROOT|ANDROID_HOME|JAVA_HOME|clang|mono|xbuild|resgen|libc6|glibc|SDL|vulkan|icu|cmake|python' \
+            Engine/Build/BatchFiles Engine/Source/Programs/UnrealBuildTool Engine/Source/Programs/AutomationTool \
+            > "$RUNNER_TEMP/ue419-linux-host-refs.txt"
+          test -s "$RUNNER_TEMP/ue419-linux-host-refs.txt"
+          echo "HOST_REFERENCE_MATCH_COUNT=$(wc -l < "$RUNNER_TEMP/ue419-linux-host-refs.txt")"
+          sed -n '1,800p' "$RUNNER_TEMP/ue419-linux-host-refs.txt"
 
-          echo "=== Checkout footprint and cleanup ==="
+          echo "=== Checkout footprint ==="
           du -sh .
           df -h /
           git config --local --unset http.https://github.com/.extraheader || true
           echo "RESULT=UE419_LINUX_HOST_REQUIREMENTS_INSPECTION_COMPLETE"
-
-# Trigger inspection after initial workflow commit.
