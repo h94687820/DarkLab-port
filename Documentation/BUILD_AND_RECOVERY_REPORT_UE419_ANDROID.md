@@ -2507,3 +2507,14 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Gradle stopped during project configuration because generated local.properties contained literal backslash-n characters between sdk.dir and ndk.dir. This caused AGP 2.2.2 to parse the SDK path as a combined, nonexistent directory. This is a packaging-workflow script defect, not a missing SDK/NDK or lost checkpoint.
 - Corrected the Python writer in .github/workflows/ue419-darklab-android-package-checkpoint.yml to write actual newline characters between properties. The saved checkpoint run ID 51599150384 remains the input; no engine rebuild or dependency reacquisition is intended.
 - Fix commit: 1de2dff2a34e616bf20b4246d0068c96eae374c. A new package-only run is triggered by this workflow-file change. No APK has been produced or tested yet.
+
+
+## 110. Gradle checkpoint packaging succeeds; APK discovery/validation needs correction (2026-12-24)
+- Package-only run: https://github.com/h94687820/DarkLab-port/actions/runs/51605017558 (run 51605017558, job 159502904872).
+- The 1.965 GB checkpoint downloaded successfully and its SHA-256 digest matched. Checkpoint validation found 6 staged native .so files.
+- JDK 17, Android SDK API 26 / Build Tools 26.0.2, NDK r12b checksum validation, and JDK 8 setup all passed.
+- Gradle resolved the required Google Play Services and Android Support dependencies. The :app:assembleDebug task completed with BUILD SUCCESSFUL and CHECKPOINT_GRADLE_EXIT_CODE=0 (43.147 seconds).
+- The workflow then exited with code 1 before the APK copy/badging/zipalign checks completed. The failure is after Gradle assembly, in the workflow's APK output discovery/validation shell sequence; the run did not upload an APK artifact. No claim of a validated APK is made.
+- Updated the package-only workflow to enumerate Gradle output files, search for .apk files throughout the saved Gradle project (not only app/build/outputs), and print build output directories if no APK is found. This is a diagnostic hardening and recovery change; it reuses the same checkpoint and does not rebuild UE or reacquire dependencies.
+- Workflow update commit: 435c54a7c2e3b6c9a63a7ae1bd9462882d6a6e36. A new package-only run is triggered by this workflow change.
+- The generated APK has not yet been independently validated for package ID, zip alignment, or both ABI libraries, and no device test has occurred. master remains unchanged; PR #1 remains unmerged; Path B has not started.
