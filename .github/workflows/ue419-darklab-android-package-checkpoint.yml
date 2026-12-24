@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       checkpoint_run_id:
-        description: "Run ID of a failed Android build that uploaded darklab-android-gradle-checkpoint"
+        description: "Run ID of an Android build that uploaded darklab-android-compile-checkpoint and darklab-android-gradle-checkpoint"
         required: false
-        default: "51599150384"
+        default: "51624485354"
         type: string
 
 permissions:
@@ -29,7 +29,7 @@ jobs:
           name: darklab-android-gradle-checkpoint
           path: Intermediate/Android/APK/gradle
           repository: ${{ github.repository }}
-          run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51599150384' }}
+          run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51624485354' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Restore complete Android compile checkpoint
@@ -38,7 +38,7 @@ jobs:
           name: darklab-android-compile-checkpoint
           path: .
           repository: ${{ github.repository }}
-          run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51599150384' }}
+          run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51624485354' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify checkpoint contents
