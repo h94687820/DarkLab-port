@@ -2158,3 +2158,24 @@ Next gate: inspect UE4.19 target/build scripts and construct a bounded build tes
 
 Commit إضافة Workflow: 6bcb1b56e2a665f03faa8b37b2e6c2ac68550ecb
 الحالة عند إعداد هذا القسم: تم إنشاء Workflow على فرع `ci/free-runner-preflight`، والنتيجة تنتظر تشغيل GitHub Actions ومراجعة السجل. لا يُعلن نجاح ترجمة C++ إلا بعد ظهور علامة `RESULT=DARKLAB_LINUX_DEVELOPMENT_CPP_BUILD_PASS` والتحقق من ملف الخرج.
+
+
+## 94. فشل أول ترجمة C++ وإصلاح توافق sys/sysctl.h — 2026-12-24
+
+تشغيل اختبار Linux C++ رقم [51558084025](https://github.com/h94687820/DarkLab-port/actions/runs/51558084025) أعاد:
+- استعادة الاعتماديات المحددة بنجاح: 29,915/29,915، و`REMAINING_MISSING_PATHS=0`.
+- Clang/LLD 5.0.0 اجتازا الفحص.
+- بدأ Build.sh فعلياً بناء UnrealHeaderTool.
+- توقف المترجم بسبب `fatal error: 'sys/sysctl.h' file not found` داخل `Engine/Source/Runtime/Core/Public/Linux/LinuxSystemIncludes.h:34`.
+- لم يصل الفشل إلى كود وحدة DarkLab؛ حدث عند بناء UnrealHeaderTool.
+
+التحقق من توافق UE القديم مع Linux الحديث أظهر أن إزالة هذا التضمين القديم هي المعالجة المستخدمة لهذا الخطأ في UE4 على توزيعات Linux الحديثة؛ مصدر توثيق الحالة وطريقة الإصلاح:
+- Ask Ubuntu: https://askubuntu.com/questions/1243362/unreal-fails-to-build-on-linux
+- Epic Developer Community: https://forums.unrealengine.com/t/recompile-ue4-physx-libraries-linux-windows-etc/1251523
+
+تم تعديل Workflow فقط (وليس ملفات اللعبة أو فرع master) ليزيل سطر `#include <sys/sysctl.h>` من نسخة المحرك المؤقتة داخل Runner بعد checkout، مع التحقق من عدم بقاء التضمين نشطاً. لا يغيّر هذا ملفات Epic داخل مستودع DarkLab ولا يغيّر إعداد Android.
+
+Commit الإصلاح: f2b657378bf87876175faaa3c404f1dd33c25e8f
+النتيجة الجديدة ما زالت بانتظار تشغيل GitHub Actions. لا يوجد نجاح ترجمة C++ أو APK حتى الآن.
+
+القيود والحماية: التعديل محصور في نسخة المحرك المؤقتة في job، ولا ينفذ `git clean -xfd` أو `UpdateDeps.sh`، ولا يغيّر `master`، ولا يدمج PR #1، ولا يبدأ Path B.
