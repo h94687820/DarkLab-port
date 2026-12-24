@@ -78,3 +78,5 @@ jobs:
           echo "=== Result ==="
           git config --local --unset http.https://github.com/.extraheader || true
           echo "RESULT=UE419_GITDEPS_FILTER_ANALYSIS_COMPLETE"
+
+# Trigger filter analysis.
