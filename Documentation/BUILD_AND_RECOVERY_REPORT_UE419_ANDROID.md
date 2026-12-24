@@ -2251,3 +2251,21 @@ Workflow design:
 - Uploads diagnostic logs and target outputs.
 
 This is an Android C++ target compile test only. It does not yet cook maps/assets, run UAT BuildCookRun, produce an APK, or validate installation on a physical device. The runner is ephemeral, so all source/dependency/toolchain restoration is repeated in the same job.
+
+
+## 99. Android SDK license setup stopped before target compilation — 2026-12-24
+
+Android workflow run [51564842988](https://github.com/h94687820/DarkLab-port/actions/runs/51564842988), job `159368734475`, failed in the SDK installation step after the command-line tools archive passed its pinned SHA-256 check and extracted successfully.
+
+Verified before the failure:
+- DarkLab checkout and all 395 Git LFS assets restored; no unresolved pointers.
+- UE 4.19 source checkout, NDK r12b, official Linux + Android dependencies (29,915/29,915; postcheck `REMAINING_MISSING_PATHS=0`), and Clang/LLD 5.0.0 setup passed.
+- Android command-line tools archive SHA-256 passed.
+
+Exact stop point: `yes | sdkmanager --sdk_root=... --licenses` returned a failing status. Its output had been redirected to `/dev/null`, so the underlying SDK Manager diagnostic was not retained. The subsequent API 26 / Build Tools install, JDK8 setup, Gradle setup, and Android C++ target compilation were skipped. This is not evidence of an Android compiler or DarkLab source failure.
+
+Workflow correction committed after this run: preserve the SDK Manager license output in `sdkmanager-licenses.log`, record Java and SDK Manager versions, capture the actual SDK Manager pipeline exit code, and upload the new log as a diagnostic artifact. This is deliberately diagnostic rather than assuming the cause. The next run must reveal the SDK Manager's own error before choosing a targeted fix.
+
+Run diagnostics artifact: [17758788257](https://github.com/h94687820/DarkLab-port/actions/runs/51564842988/artifacts/17758788257) (does not include the suppressed SDK Manager output from this first attempt).
+
+No Android target compile, APK, or device test is claimed. `master` remains unchanged, PR #1 remains unmerged, and Path B has not started.
