@@ -198,7 +198,7 @@ jobs:
           name: darklab-android-compile-checkpoint
           path: .
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.checkpoint_run_id }}
+          run-id: ${{ inputs.checkpoint_run_id || '51629940232' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Restore saved Gradle packaging checkpoint for later payload integration
@@ -207,7 +207,7 @@ jobs:
           name: darklab-android-gradle-checkpoint
           path: Intermediate/Android/APK/gradle
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.checkpoint_run_id }}
+          run-id: ${{ inputs.checkpoint_run_id || '51629940232' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Validate both restored checkpoints and Unreal Automation Tool
