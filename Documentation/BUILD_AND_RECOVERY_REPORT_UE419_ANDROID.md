@@ -964,3 +964,24 @@ https://github.com/h94687820/DarkLab-port/actions/runs/51535285505
 At report update: queued. This is a source-inspection-only job. It sparse-checks out engine build scripts and Programs source, searches GitDependencies implementation for selective include/exclude/platform filters, and traces Android UBT/AutomationTool references to required host tools and packaging binaries.
 
 No GitDependencies execution, engine binary payload download, source compilation, or project build is included. Results must be inspected before choosing a dependency download strategy.
+
+
+## 35. UE 4.19 GitDependencies filtering and Android packaging trace — 2026-12-24
+
+Successful run:
+https://github.com/h94687820/DarkLab-port/actions/runs/51535285505
+Job ID: `159270982994`
+Result: `UE419_ANDROID_DEPENDENCY_TRACE_COMPLETE`.
+
+New source-level findings:
+1. `Engine/Source/Programs/GitDependencies/Program.cs` explicitly supports `--include=<folder>` and `--exclude=<folder>`; it also reads `UE4_GITDEPS_ARGS`. This gives us a supported filtering mechanism rather than editing Epic's downloader.
+2. The tool has platform-dependent default exclusions and then allows explicit include/exclude rules to modify the exclusion set. We have not yet established the exact safe folder set for this Android-on-Linux build; inspect the complete conditions before using it.
+3. GitDependencies discovers manifests under `Build` and plugin `Build` folders, filters manifest file paths, and constructs a working dependency manifest. Excluding a folder is not equivalent to deleting it from the source tree.
+4. Android AutomationTool uses `ANDROID_HOME` for Android SDK tools; the source explicitly locates `aapt` under SDK build-tools and uses Android platform tools such as adb. Our previously verified SDK API 26 / Build Tools 26.0.2 / platform-tools satisfy the presence checks inspected so far.
+5. The inspection confirms the Android automation path stages/package outputs, but did not run UBT, AutomationTool, cook, shader compilation, UnrealPak, or APK packaging. We cannot yet claim Linux Editor build is avoidable.
+6. This trace inspected source only. No GitDependencies payloads or engine dependencies were downloaded; no engine/project build or APK was attempted.
+
+Next:
+Run a narrow source/manifest analysis to print the exact platform-default exclusion conditions, matching semantics, and manifest file counts grouped by top-level folder. Use that evidence to propose a conservative include/exclude plan. Do not run the downloader until the proposed set is reviewed against required host tools and plugin manifests.
+
+No changes to master or PR #1. No paid services.
