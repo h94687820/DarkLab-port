@@ -56,15 +56,35 @@ jobs:
           echo "=== Android toolchain source files ==="
           find Engine/Source/Programs/UnrealBuildTool/Platform/Android Engine/Build/Android Engine/Build/BatchFiles -type f 2>/dev/null | sort | head -250
 
+          echo "=== Install explicit source-search dependency ==="
+          sudo apt-get update
+          sudo apt-get install -y ripgrep
+          command -v rg
+          rg --version
+
           echo "=== Java, Gradle, SDK, NDK references ==="
-          rg -n -i --glob '*.{cs,cpp,h,ini,xml,gradle,properties,sh,bat,txt,json}' \
+          rg -n -i --no-messages --glob '*.{cs,cpp,h,ini,xml,gradle,properties,sh,bat,txt,json}' \
             'JAVA_HOME|JDKROOT|JDK_HOME|JavaVersion|javac|keytool|gradle|NDKROOT|ANDROID_HOME|ANDROID_SDK_ROOT|SDKROOT|CodeWorks|AndroidWorks|sdkmanager|NDKAPILevel|SDKAPILevel' \
             Engine/Source/Programs/UnrealBuildTool/Platform/Android \
             Engine/Build/Android \
             Engine/Build/BatchFiles \
-            Engine/Source/Programs/AutomationTool > "$RUNNER_TEMP/android-toolchain-references.txt" || true
+            Engine/Source/Programs/AutomationTool > "$RUNNER_TEMP/android-toolchain-references.txt"
+          test -s "$RUNNER_TEMP/android-toolchain-references.txt"
+          echo "REFERENCE_MATCH_COUNT=$(wc -l < "$RUNNER_TEMP/android-toolchain-references.txt")"
+          sed -n '1,1200p' "$RUNNER_TEMP/android-toolchain-references.txt"
 
-          sed -n '1,1000p' "$RUNNER_TEMP/android-toolchain-references.txt"
+          echo "=== Relevant source file excerpts ==="
+          for f in \
+            Engine/Source/Programs/UnrealBuildTool/Platform/Android/AndroidToolChain.cs \
+            Engine/Source/Programs/UnrealBuildTool/Platform/Android/UEDeployAndroid.cs \
+            Engine/Source/Programs/UnrealBuildTool/Platform/Android/UEBuildAndroid.cs \
+            Engine/Build/Android/Java/gradle/Gradle.tps \
+            Engine/Build/Android/Java/AndroidOpenSourceProject.tps; do
+            if [ -f "$f" ]; then
+              echo "--- $f ---"
+              sed -n '1,260p' "$f"
+            fi
+          done
 
           echo "=== Gradle wrapper and build configuration files ==="
           find Engine -type f \( -iname 'gradle-wrapper.properties' -o -iname 'gradle-wrapper.jar' -o -iname 'build.gradle' -o -iname 'gradle.properties' \) -print | head -200
