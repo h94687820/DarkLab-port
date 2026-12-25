@@ -66,7 +66,7 @@ jobs:
         run: |
           set +x
           set -euo pipefail
-          test -n "\${UE_SOURCE_TOKEN:-}"
+          test -n "${UE_SOURCE_TOKEN:-}"
           sudo apt-get update
           sudo apt-get install -y mono-devel mono-xbuild build-essential libtinfo5 libncurses5 xz-utils unzip
           mkdir -p "$RUNNER_TEMP/ue419"
@@ -168,10 +168,10 @@ jobs:
           set +e
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses 2>&1 | tee "$RUNNER_TEMP/sdkmanager-licenses.log"
-          PIPE_RESULTS=("\${PIPESTATUS[@]}")
+          PIPE_RESULTS=("${PIPESTATUS[@]}")
           set -o pipefail
           set -e
-          test "\${PIPE_RESULTS[1]}" -eq 0
+          test "${PIPE_RESULTS[1]}" -eq 0
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-26" "build-tools;26.0.2" "platform-tools"
           test -f "$SDK_ROOT/platforms/android-26/android.jar"
           test -x "$SDK_ROOT/build-tools/26.0.2/aapt"
@@ -229,7 +229,7 @@ jobs:
           if [ ! -x "$EDITOR_CMD" ] && [ ! -x "$ENGINE_BIN/UE4Editor" ]; then
             set +e
             Engine/Build/BatchFiles/Linux/Build.sh UE4Editor Linux Development -project="$GITHUB_WORKSPACE/DarkLab.uproject" -NoHotReloadFromIDE 2>&1 | tee "$RUNNER_TEMP/ue419-editor-build.log"
-            EDITOR_STATUS=\${PIPESTATUS[0]}
+            EDITOR_STATUS=${PIPESTATUS[0]}
             set -e
             test "$EDITOR_STATUS" -eq 0
           fi
