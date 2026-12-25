@@ -168,10 +168,15 @@ jobs:
           test -n "$EXE"
           AVAILABLE_KB="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
           test "$AVAILABLE_KB" -gt 35000000
-          mono "$EXE" --root="$PWD" 2>&1 | tee "$RUNNER_TEMP/gitdeps-acquisition.log"
-          mono "$EXE" --root="$PWD" --dry-run 2>&1 | tee "$RUNNER_TEMP/gitdeps-postcheck.log"
+          mono "$EXE" --root="$PWD" --include=Android 2>&1 | tee "$RUNNER_TEMP/gitdeps-acquisition.log"
+          mono "$EXE" --root="$PWD" --include=Android --dry-run 2>&1 | tee "$RUNNER_TEMP/gitdeps-postcheck.log"
+          if grep -E "^Checking dependencies .*Android" "$RUNNER_TEMP/gitdeps-postcheck.log"; then
+            echo "ERROR: Android dependencies are still excluded from GitDependencies selection"
+            exit 1
+          fi
           REMAINING="$(grep -c '^Add ' "$RUNNER_TEMP/gitdeps-postcheck.log" || true)"
           test "$REMAINING" -eq 0
+          test -s Engine/Build/Android/Prebuilt/bsdsignal/lib/armeabi-v7a/libbsdsignal.a
           echo "RESULT=DARKLAB_ANDROID_ENGINE_DEPENDENCIES_READY"
 
           cd "$RUNNER_TEMP/ue419"
