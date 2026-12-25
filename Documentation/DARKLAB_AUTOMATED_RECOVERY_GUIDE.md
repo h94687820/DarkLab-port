@@ -244,7 +244,7 @@ The new manual-only workflow `.github/workflows/ue419-darklab-android-apk-recove
 1. Android target compile.
 2. One combined UAT Cook/Stage/Pak/Package unit.
 
-The adapter is `Tools/DarkLabResume/ue419_stage_runner.py`. It fingerprints the stage inputs, registers each unit in the existing SQLite ResumeStore, uses bounded recovery retries, writes SHA-256 output manifests, and routes unsupported failures through the manual-repair gate. A prior run can be restored using the workflow's `resume_run_id` input and the `darklab-android-production-recovery-bundle` artifact.
+The adapter is `Tools/DarkLabResume/ue419_stage_runner.py`. It fingerprints the stage inputs, registers each unit in the existing SQLite ResumeStore, uses bounded recovery retries, writes SHA-256 output manifests, and routes unsupported failures through the manual-repair gate. A prior run can be restored using the workflow's `resume_run_id` input and the recovery-state, compile-binaries, Gradle-project, and staged-payload artifacts.
 
 The Cook+Package UAT call remains a single opaque unit. The workflow does not claim per-asset Cook continuation or arbitrary mid-Cook recovery. A failed UAT unit is rerun as a whole after a new revision. The Linux UE4Editor-Cmd host is rebuilt on continuation; it is not yet checkpointed across runs.
 
