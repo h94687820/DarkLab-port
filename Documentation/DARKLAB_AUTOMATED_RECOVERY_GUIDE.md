@@ -168,3 +168,29 @@ Not yet implemented or proven:
 - End-to-end production build recovery.
 
 Do not describe any of those as complete until code, workflow integration and execution evidence exist.
+
+
+## 10. Cross-workflow checkpoint demonstration
+
+A two-run synthetic demonstration was added to prove that SQLite state and verified unit outputs can cross the GitHub Actions runner boundary:
+
+- `Tools/DarkLabResume/checkpoint_e2e.py` has `prepare` and `continue` phases.
+- `darklab-recovery-checkpoint-prepare.yml` creates six completed units, forces unit 7 into manual fallback, seals the SQLite database/manifest, and uploads the state directory, output files and logs as `darklab-recovery-checkpoint`.
+- `darklab-recovery-checkpoint-continue.yml` accepts the source run ID, downloads that exact artifact, verifies the six prior outputs, submits a repair revision, reruns unit 7, then executes units 8-10.
+- During continuation, units 1-6 are invoked with commands that would exit 99 if actually launched. Passing requires Resume Manager to skip them from their verified checkpoints.
+- The final phase requires all ten units and all ten output files to verify and seals a new manifest.
+- The ordinary isolated test workflow also compiles the modules and runs both phases in a temporary directory as a smoke test.
+
+These are synthetic workflow tests, not production UE builds. The prepare/continue pair must be run separately to validate actual artifact transfer between different GitHub workflow runs. The continuation workflow must be given the exact source run ID and a repair revision identifier.
+
+## 11. Production checkpoint boundary
+
+The synthetic cross-run artifact pattern is now available as a tested design candidate, but the production Cook workflow has not yet been changed. Before wiring it into the 6-hour Cook job, review:
+- the exact artifact root layout and source-run provenance,
+- how to checkpoint UAT outputs only after atomic completion,
+- which Cook outputs can be reused without falsely claiming package-level mid-process resume,
+- the exact UAT retry budget and log classification policy,
+- how manual repair commits map to the pending run and its input fingerprints,
+- whether the runner has enough time and disk for restore plus recovery.
+
+A single UAT invocation is still one opaque unit unless it is safely partitioned or UE 4.19 itself provides a proven continuation mechanism. The checkpoint must not claim it can resume halfway through an asset/package based only on elapsed percentage.
