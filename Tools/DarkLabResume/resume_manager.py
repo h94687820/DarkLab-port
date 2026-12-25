@@ -128,8 +128,10 @@ class ResumeStore:
             "SELECT input_hash,status,outputs_json,verified_at FROM units WHERE run_id=? AND task=? AND unit=?",
             (run_id, task, unit),
         ).fetchone()
-        if row and row["input_hash"] != input_hash:
-            raise RuntimeError("Unit inputs changed; refusing to reuse its checkpoint")
+        if row and row["input_hash"] != input_hash and row["status"] == "complete":
+            raise RuntimeError("Completed unit inputs changed; refusing to reuse its checkpoint")
+        if row and row["input_hash"] != input_hash and row["status"] not in ("failed",):
+            raise RuntimeError("Active unit inputs changed; refusing unsafe continuation")
         if row and row["status"] == "complete":
             records = json.loads(row["outputs_json"])
             if not records:
@@ -153,7 +155,8 @@ class ResumeStore:
                    (run_id,task,unit,ordinal,input_hash,status,updated_at)
                    VALUES(?,?,?,?,?,'running',?)
                    ON CONFLICT(run_id,task,unit) DO UPDATE SET
-                   ordinal=excluded.ordinal,status='running',error=NULL,
+                   ordinal=excluded.ordinal,input_hash=excluded.input_hash,
+                   status='running',error=NULL,
                    updated_at=excluded.updated_at""",
                 (run_id, task, unit, ordinal, input_hash, time.time()),
             )
