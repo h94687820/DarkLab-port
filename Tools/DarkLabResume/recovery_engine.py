@@ -225,8 +225,16 @@ class RecoveryOrchestrator:
                 outputs: Sequence[str], env: dict | None = None,
                 failed_revision: str = "unknown") -> dict:
         """Return complete/skip_completed or a diagnosed failure without hiding it."""
+        gate = ManualRecoveryGate(self.store)
+        gate_state = gate.get(run_id, task, unit)
+        if gate_state and gate_state["state"] == ManualRecoveryGate.REQUIRED:
+            return {"status": "manual_repair_required",
+                    "message": "Please repair manually",
+                    "diagnosis": gate_state["diagnosis"]}
         should_run = self.store.begin(run_id, task, unit, ordinal, input_hash)
         if not should_run:
+            if gate_state and gate_state["state"] == ManualRecoveryGate.SUBMITTED:
+                gate.mark_resumed(run_id, task, unit)
             return {"status": "skip_completed", "attempts": 0}
 
         last_diagnosis = None
@@ -261,6 +269,8 @@ class RecoveryOrchestrator:
                     self._record(run_id, task, unit, attempt + 1, 0, diagnosis, log_path)
                     last_diagnosis = diagnosis
                     break
+                if gate_state and gate_state["state"] == ManualRecoveryGate.SUBMITTED:
+                    gate.mark_resumed(run_id, task, unit)
                 return {"status": "complete", "attempts": attempt + 1}
 
             log_text = log_path.read_text(encoding="utf-8", errors="replace")
