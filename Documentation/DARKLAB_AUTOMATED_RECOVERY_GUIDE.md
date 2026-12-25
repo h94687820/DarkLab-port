@@ -210,3 +210,28 @@ Example marker content (replace with the actual prepare run ID):
 ```
 
 The continuation script checks that the artifact's recorded run ID matches the selected source workflow run before it imports any state. This marker mechanism is currently for the synthetic E2E workflow only; do not use it to resume the real Cook workflow until production artifacts and unit adapters are integrated.
+
+
+## 12. Registered automatic repair validation
+
+The Recovery Engine now supports explicitly registered, code-defined repair handlers:
+
+- An analyzer rule may classify a known failure as registered_repair.
+- The stage adapter must provide a handler for that exact classification when constructing RecoveryOrchestrator.
+- The handler receives a bounded context containing the run/task/unit identifiers, workspace, declared outputs, diagnosis and log path. It does not receive or execute shell text from the log.
+- The handler is recorded as repair_applied or repair_failed in recovery_attempts. A repair key prevents the same registered repair from being applied repeatedly to the same unit/input/command.
+- After a successful handler call, the same unit command is rerun within the same orchestrator invocation. Its declared outputs must still pass the normal checkpoint verification before the unit is marked complete.
+- If no handler exists, the repair budget is exhausted, or the handler fails, the unit enters the existing manual fallback gate.
+
+A synthetic rule (repairable-input-token) and handler exist only to validate this extension point. They are not an Unreal Engine repair rule and do not authorize arbitrary edits to project files.
+
+New validation workflow:
+- File: .github/workflows/darklab-recovery-auto-repair-validation.yml.
+- Trigger: workflow_dispatch only.
+- Runs the isolated Python integration tests and a synthetic 10-unit recovery scenario.
+- The scenario completes units 1-6, forces a known unit-7 failure, applies the registered repair handler, reruns unit 7, completes units 8-10, then invokes units 1-6 with commands that exit 99 if launched. It requires those six units to be skipped from verified checkpoints and requires ten verified outputs in the final manifest.
+- The test suite separately retains an unrecoverable/unknown-error case to verify that unsupported failures still enter MANUAL_REPAIR_REQUIRED.
+
+This workflow has been authored but must not be described as passing until it is manually dispatched and its complete logs/artifact are inspected. It does not invoke Unreal, UBT, UAT/Cook, Gradle, or any production build workflow.
+
+The CLI entry point currently has no generic way to load arbitrary repair handlers. Production stage adapters must register only narrowly scoped, reviewed handlers. The presence of this extension point does not mean compiler diagnostics, C++ source errors, or UE 4.19 Cook failures are automatically repairable.
