@@ -3116,6 +3116,7 @@ The existing six-hour UE4.19 Cook workflow and Android package workflow remain u
 
 ### Workflow behavior
 - Manual `workflow_dispatch` only; no push, schedule, or automatic production trigger.
+- Before acquiring the large UE toolchain, it runs Python syntax compilation, the recovery unit suite, and the complete synthetic auto-repair E2E scenario.
 - Checks out the current `ci/darklab-pipeline-audit` branch with Git LFS assets.
 - Restores the historical UE 4.19 toolchain used by the existing build path: UE `4.19.0-release`, verified NDK r12b, Android SDK API 26 / Build Tools 26.0.2, JDK 8 for legacy packaging, Gradle 3.5, and the pinned host Clang 5.0.0 archive.
 - Compiles the Android target through the recovery-aware stage runner.
