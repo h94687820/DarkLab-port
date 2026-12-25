@@ -87,7 +87,7 @@ def continue_run(root: Path, repair_revision: str) -> None:
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("phase", choices=("prepare","continue"))
-    p.add_argument("--root", type=Path, default=Path(".darklab-recovery-checkpoint-demo"))
+    p.add_argument("--root", type=Path, default=Path("darklab-recovery-checkpoint-demo"))
     p.add_argument("--run-id", default="darklab-e2e-run")
     p.add_argument("--failed-revision", default="synthetic-before-repair")
     p.add_argument("--repair-revision", default="synthetic-after-repair")
