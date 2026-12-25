@@ -58,7 +58,7 @@ RULES = [
     },
     {
         "id": "compiler-diagnostic",
-        "patterns": [r"fatal error:", r"error: .*\.(cpp|h|hpp):", r"undefined reference"],
+        "patterns": [r"fatal error:", r":\d+:\d+:\s*error:", r"undefined reference"],
         "cause": "Compiler or linker diagnostic",
         "repair": "source_diagnostic_required",
         "confidence": 0.90,
