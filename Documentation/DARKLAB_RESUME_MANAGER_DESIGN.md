@@ -65,14 +65,14 @@ The production workflow should not download one 12+ GB combined checkpoint for e
 
 1. Keep separate checkpoint artifacts/state directories for host editor, Android native outputs, Cook payload, and Gradle/package inputs.
 2. Download only the artifact(s) required by the current stage.
-3. Remove the current unnecessary Gradle checkpoint download from the Cook-only workflow; Gradle state belongs in the package stage.
+3. Do not download Gradle state during Cook. Conversely, the package-only workflow consumes the generated Gradle project and its copied native `.so` libraries; it does not reference `Binaries/Android` or any other file from the 10.04 GB compile checkpoint, so that redundant compile artifact download has been removed from Package.
 4. Use the sealed manifest to inventory files and avoid downloading unrelated task artifacts.
 5. Use no/low compression for already-compressed or binary Unreal outputs; the current relevant workflows already use compression level 0, so do not change it without benchmark evidence.
 6. Avoid a second copy after artifact extraction: verify files in their final workspace locations.
 7. Keep large outputs split by stable stage/unit boundaries so a new run can fetch only missing artifact shards.
 8. Preserve artifact SHA-256 metadata and verify restored files before they are reused.
 
-The current Android compile artifact is about 10.04 GB and the Gradle artifact about 2.39 GB. The Cook checkpoint workflow has been statically adjusted not to download the Gradle artifact, avoiding an unnecessary ~2.39 GB transfer in that stage. The Android output inventory shows two very large shared libraries (about 0.94 GB ARM64 and 0.91 GB ARMv7). These figures show why selective artifacts are necessary; they do not yet prove which intermediate directories can safely be omitted. Do not strip symbols or discard Intermediate outputs until their consumers are identified and validated.
+The current Android compile artifact is about 10.04 GB and the Gradle artifact about 2.39 GB. The Cook checkpoint workflow has been statically adjusted not to download the Gradle artifact, avoiding an unnecessary ~2.39 GB transfer in that stage. The package-only workflow has also been adjusted not to download the 10.04 GB compile artifact because its Gradle checkpoint already contains the native libraries consumed by Gradle. The Android output inventory shows two very large shared libraries (about 0.94 GB ARM64 and 0.91 GB ARMv7). These figures show why selective artifacts are necessary; they do not yet prove which intermediate directories can safely be omitted. Do not strip symbols or discard Intermediate outputs until their consumers are identified and validated.
 
 ## Unreal-specific resume limits
 
