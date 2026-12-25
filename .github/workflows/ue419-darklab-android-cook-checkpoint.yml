@@ -296,9 +296,11 @@ jobs:
           cd "$RUNNER_TEMP/ue419/Engine"
           test "$(readlink -f "$(command -v clang)")" = "$(readlink -f "$LLVM_ROOT/bin/clang")"
           clang --version | grep -q "^clang version 5\.0\.0"
-          EDITOR_CMD="$RUNNER_TEMP/ue419/Engine/Binaries/Linux/UE4Editor-Cmd"
-          if [ ! -x "$EDITOR_CMD" ]; then
-            echo "UE4Editor-Cmd is absent; build the Linux host editor target only."
+          ENGINE_BIN="$RUNNER_TEMP/ue419/Engine/Binaries/Linux"
+          EDITOR_CMD="$ENGINE_BIN/UE4Editor-Cmd"
+          EDITOR_EXE="$ENGINE_BIN/UE4Editor"
+          if [ ! -x "$EDITOR_CMD" ] && [ ! -x "$EDITOR_EXE" ]; then
+            echo "No Linux editor executable found; build the UE4Editor host target."
             set +e
             Engine/Build/BatchFiles/Linux/Build.sh UE4Editor Linux Development -project="$GITHUB_WORKSPACE/DarkLab.uproject" -NoHotReloadFromIDE 2>&1 | tee "$RUNNER_TEMP/ue419-editor-build.log"
             EDITOR_STATUS=${PIPESTATUS[0]}
@@ -306,9 +308,16 @@ jobs:
             echo "UE419_EDITOR_HOST_BUILD_EXIT_CODE=$EDITOR_STATUS"
             test "$EDITOR_STATUS" -eq 0
           else
-            echo "Existing UE4Editor-Cmd found; reusing it."
+            echo "Existing Linux editor executable found; reusing it."
+          fi
+          echo "=== Inspect editor executable outputs ==="
+          find "$ENGINE_BIN" -maxdepth 1 -type f -executable -name 'UE4Editor*' -printf '%f %s bytes\\n' | sort
+          if [ ! -x "$EDITOR_CMD" ] && [ -x "$EDITOR_EXE" ]; then
+            ln -s UE4Editor "$EDITOR_CMD"
+            echo "CREATED_CMD_COMPATIBILITY_SYMLINK=$EDITOR_CMD"
           fi
           test -x "$EDITOR_CMD"
+          "$EDITOR_CMD" -version
           echo "RESULT=UE419_EDITOR_CMD_READY"
 
       - name: Cook and stage Android content using saved Android target outputs
