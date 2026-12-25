@@ -54,6 +54,15 @@ def project_input_hash(workspace: Path, stage: str) -> str:
         rel = path.relative_to(workspace).as_posix()
         digest, size = digest_file(path)
         h.update(f"{rel}\0{size}\0{digest}\n".encode())
+    adapter = workspace / "Tools/DarkLabResume/ue419_stage_runner.py"
+    if adapter.is_file():
+        digest, size = digest_file(adapter)
+        h.update(f"adapter|{size}|{digest}\\n".encode())
+    if stage == "cook-package":
+        workflow = workspace / ".github/workflows/ue419-darklab-android-apk-recovery.yml"
+        if workflow.is_file():
+            digest, size = digest_file(workflow)
+            h.update(f"workflow|{size}|{digest}\\n".encode())
     h.update(os.environ.get("DARKLAB_ENGINE_COMMIT", "unknown").encode())
     h.update(b"UE4.19|Android|Development|API26|NDK-r12b")
     return h.hexdigest()
@@ -188,8 +197,9 @@ def run_stage(stage: str, workspace: Path, state_dir: Path, log_dir: Path,
         pending = gate.get(run_id, "android", stage)
         if pending and pending["state"] == ManualRecoveryGate.REQUIRED:
             repair_revision = os.environ.get("GITHUB_SHA", "unknown")
-            if repair_revision == pending["failed_revision"]:
-                print("MANUAL_REPAIR_REQUIRED: the source revision has not changed")
+            previous_unit = store.get_unit(run_id, "android", stage)
+            if repair_revision == pending["failed_revision"] or (previous_unit and previous_unit["input_hash"] == input_hash):
+                print("MANUAL_REPAIR_REQUIRED: no relevant stage input or source revision change was detected")
                 print(json.dumps(pending, indent=2))
                 return 2
             gate.submit_repair(run_id, "android", stage, repair_revision)
