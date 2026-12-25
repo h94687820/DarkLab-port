@@ -3013,3 +3013,31 @@ The manifest should also record the actual resolved Engine Git commit (not only 
 ### Current conclusion
 
 The Cook checkpoint path is not yet resumable: no previous Cook payload artifact exists, and the current workflow has no restore/manifest/compatibility gate. The safe next preparation step is to design and review the manifest and artifact lifecycle first. No workflow changes or execution are authorized by this audit.
+
+
+## 139. First recovery-engine integration with Resume Manager — 2026-12-25
+
+### Changes on `ci/darklab-pipeline-audit`
+
+- Added `Tools/DarkLabResume/recovery_engine.py`.
+- The recovery orchestrator uses the existing `ResumeStore` and its SQLite database; it does not create a separate progress database.
+- Before running a unit it calls `begin`. A verified completed unit is skipped without launching its command.
+- Failed command output is retained in per-attempt logs. The analyzer records a classification, cause, confidence, evidence, exit code, log path, and log SHA-256 in `recovery_events`.
+- The first automatic repair policy is deliberately conservative: bounded exponential retry for recognized transient network/service errors only. Unknown, compiler, permission, missing-input, and disk-full errors are recorded and returned for review; no speculative file edits or destructive cleanup are performed.
+- Successful commands must declare outputs; those outputs are verified and sealed through the existing ResumeStore checkpoint mechanism.
+- Retry idempotency keys include the retry ordinal so bounded retries of the same transient signature are possible without unbounded duplicate attempts.
+- Updated `resume_manager.py` so `fail` can transition only active units. A late error cannot overwrite a completed checkpoint.
+- Added isolated tests in `Tools/DarkLabResume/test_recovery_engine.py` for transient retry and checkpoint, completed-unit skipping, unknown errors, and completed-state protection.
+- Updated `Documentation/DARKLAB_RESUME_MANAGER_DESIGN.md` with the new integration boundary and current limitations.
+
+### Important limitations
+
+- These files are integrated at the Python API/SQLite level, but Cook and Package GitHub Actions have not yet been wired to call the recovery runner.
+- The automatic repair catalog currently retries known transient network/service errors; it does not yet repair C++ source errors or modify toolchain/configuration files.
+- No exact UE 4.19 per-asset Cook resume capability has been established. A UAT adapter and safe Cook unit boundaries remain prerequisites.
+- The added tests have not been executed. No syntax check, unit test, workflow, build, or action was run in this change.
+- Existing checkpoints and artifacts were not modified. `.pipeline/run-cook`, all workflow YAML files, `master`, and PR #1 were not changed.
+
+### Next integration stage
+
+Statically review the new runner and tests, then design stage-specific adapters and manifests. Only after that review should the Cook/Compile/Package workflows be modified. Workflow execution remains separate from this source integration.
