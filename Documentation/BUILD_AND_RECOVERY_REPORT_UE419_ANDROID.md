@@ -2902,3 +2902,33 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - بعد المراجعة الساكنة، اتضح أن وظيفة المدير لا تنزّل artifact بنفسها؛ GitHub Actions هو الذي ينزّله إلى workspace، والمدير يتحقق من الملفات في مواضعها دون نسخ ثانٍ. لذلك غُيّر اسم الأمر من `restore` إلى `verify-import` منعاً للإيحاء بأنه ينفذ التنزيل أو النسخ.
 - آخر نسخة من المدير في commit `f70ada8ab67b36a6520fc1a089763e0ff51711dc`، وآخر نسخة من وثيقة التصميم في commit `2b2f375d332fca3b869666ef741b8e1b5638cb72`.
 - لا توجد أي اختبارات أو Workflows منفذة. لا تزال عملية نشر artifacts واستعادتها بين jobs غير مدمجة، كما أن resume tokens الفعلية لم تُربط بعد بأدوات Unreal أو Gradle.
+
+
+## 136. تحسينات مدير الاستئناف وتقليل تنزيلات مرحلة Cook (2026-12-25)
+
+### تحسينات نواة Resume Manager
+- آخر نسخة من `Tools/DarkLabResume/resume_manager.py` في commit `3204ac779e3c77dd86bf1e92d4224ee4443e4d79`.
+- إصلاح إنشاء مجلد الحالة قبل فتح SQLite؛ كانت النسخة السابقة ستفشل عند أول تشغيل إذا لم يكن مجلد الحالة موجوداً.
+- إضافة ترحيل آمن لقاعدة البيانات لإضافة `verified_at` دون إسقاط السجلات الموجودة.
+- إضافة فحص metadata للملفات (الحجم وmtime وctime وinode) بعد التحقق الكامل من SHA-256. عند استيراد artifact يتم حساب SHA-256 مرة واحدة وتسجيل metadata؛ عند إعادة فحص وحدة مكتملة يمكن تجنب قراءة الملفات الكبيرة مرة أخرى ما دامت metadata لم تتغير. إذا تغيرت metadata يعاد التحقق الكامل من SHA-256 قبل تخطي الوحدة.
+- إضافة أمر `unit` لاسترجاع حالة الوحدة وresume_state المخزن، مع بقاء مسؤولية تمرير token الحقيقي إلى أداة التنفيذ على adapter الخاص بها.
+- منع تسجيل وحدة مكتملة بلا مخرجات، وإضافة تحقق صريح من وجود المخرجات وسلامتها.
+- هذه التغييرات لم تُختبر تنفيذياً؛ لم يتم تشغيل Python tests أو workflows.
+
+### تقليل نقل البيانات إلى Cook
+- في commit `b72d8a6561a2584a9b5e51f9afcb37a1d4dd49ed` تم حذف تنزيل artifact `darklab-android-gradle-checkpoint` من Workflow `ue419-darklab-android-cook-checkpoint.yml`.
+- أزيلت أيضاً فحوص Gradle المرتبطة به من Cook stage، وصُحح وصف input ليشير إلى Android compile checkpoint فقط.
+- الأثر المتوقع: تفادي تنزيل نحو 2.39 GB غير مستخدمة في مرحلة Cook، دون تغيير compile checkpoint أو ملفات Android الناتجة.
+- تأكد بالفحص الساكن أن trigger ما زال مقيداً بملف `.pipeline/run-cook` على فرع `ci/darklab-pipeline-audit`، وأن تعديل YAML وحده لا يطلق Cook workflow.
+- لم يتم تشغيل Workflow للتحقق من التعديل.
+
+### حدود Iterative Cook
+- مصدر Epic الرسمي لإصدار UE 4.17 يذكر أن Iterative Cooking يستخدم Asset Registry؛ وهذا يدعم استخدامه كآلية لتقليل إعادة الطبخ بين التشغيلات إذا استُعيدت بيانات Cook الصحيحة.
+- لم نضف `-iterate` إلى الأمر الحالي بعد؛ لأن Workflow لا يستعيد حالياً Cook checkpoint سابقاً، ولأننا لم ننشئ بعد manifest يربط مخرجات Cook ببصمة ملفات المشروع وإعدادات الطبخ. إضافة الخيار وحده دون استعادة بيانات Cook السابقة لا تحقق استئنافاً مفيداً، وقد تعطي انطباعاً زائفاً بأن الحفظ الداخلي اكتمل.
+- يلزم قبل تفعيله: تصميم input اختياري لمعرف Cook run سابق، تنزيل Cook artifact فقط عند تحديده، التحقق من commit وبصمة إعدادات المشروع، ثم تشغيل iterative cook مع الاحتفاظ بمخرجات Saved/Cooked السابقة. يجب إثبات ذلك في مراجعة ساكنة قبل أي تنفيذ.
+
+### الحالة الحالية
+- تم تحديث وثيقة التصميم `Documentation/DARKLAB_RESUME_MANAGER_DESIGN.md` في commit `fccf50a77543ecd5bc318c0f744a0a6f85f84a75`.
+- لا يوجد Workflow أو Action أو Build أو Test تم تشغيله خلال هذه المرحلة.
+- لا يزال المدير غير مربوط بواجهات UBT/UAT/Gradle، ولا تزال آلية نقل قاعدة الحالة والـmanifest ومخرجات الوحدات كـartifacts منفصلة غير مطبقة.
+- لا تزال ملفات `master` وPR #1 دون تغيير.
