@@ -3141,3 +3141,19 @@ The existing six-hour UE4.19 Cook workflow and Android package workflow remain u
 - The workflow requires the existing `UE_SOURCE_TOKEN` repository secret to access Epic's private Unreal Engine source.
 - The recovery bundle includes large native/cooked outputs and may consume substantial Actions artifact storage.
 - A successful workflow run and real-device installation/gameplay test are still required before declaring the APK production-ready.
+
+
+## 143. Android GitDependencies selection correction — 2026-12-25
+
+The first production APK attempt (run `51796459433`) reached the final Android link stage but failed because the UE 4.19 dependency downloader reported:
+
+`Checking dependencies (excluding Win32, Win64, Mac, Android)...`
+
+The workflow had downloaded host dependencies while explicitly leaving Android dependencies excluded. The later zero-missing dry-run therefore did not prove Android prerequisites were present. The link step exposed absent Android libraries including `libbsdsignal.a`, PhysX PROFILE libraries, ICU, FreeType, HarfBuzz, PNG, curl, Vorbis, Opus and Speex.
+
+Correction committed in `460e0d2e36ca787c9eb416e6d54f2b8ed5894a7f`:
+- Pass `--include=Android` to both GitDependencies acquisition and dry-run verification.
+- Fail the dependency stage if the post-check still reports Android in its excluded set.
+- Require the previously missing ARMv7 bsdsignal archive to exist before starting UBT.
+
+This is a workflow dependency-selection fix, not a claim that the Android build now passes. The corrected workflow has not been run. The next run must verify that the Android dependency selection is active and that the expected libraries are present before paying the cost of the full compile.
