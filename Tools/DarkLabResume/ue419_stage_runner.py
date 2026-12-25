@@ -83,7 +83,10 @@ def collect_stage_manifest(stage: str, workspace: Path) -> Path:
                               if p.is_file() and p.stat().st_size > 0) if (workspace / "Binaries/Android").exists() else []
         if not android_bins:
             raise RuntimeError("Binaries/Android contains no non-empty compile outputs")
-        candidates = libs + android_bins
+        gradle_files = [p for p in gradle.rglob("*") if p.is_file()
+                        and p.name != "local.properties"
+                        and not any(part in ("build", ".gradle", ".checkpoint") for part in p.parts)]
+        candidates = libs + android_bins + gradle_files
     elif stage == "cook-package":
         gradle_outputs = workspace / "Intermediate/Android/APK/gradle/app/build/outputs"
         staged = workspace / "Saved/StagedBuilds"
