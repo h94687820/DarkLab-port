@@ -86,9 +86,90 @@ def continue_run(root: Path, repair_revision: str, source_run_id: str | None = N
         print("UNITS_8_TO_10=COMPLETED")
         print("FINAL_COMPLETED_UNITS=10")
     finally: store.db.close()
+def auto_recovery(root: Path) -> None:
+    state, workspace, logs = root / "state", root / "workspace", root / "logs"
+    workspace.mkdir(parents=True, exist_ok=True)
+    store = ResumeStore(state, workspace)
+    run_id = "darklab-auto-recovery-e2e"
+    try:
+        store.register_run(run_id, FINGERPRINT)
+        for n in range(1, 7):
+            name = f"unit-{n:02d}.out"
+            result = RecoveryOrchestrator(store, logs, max_retries=0).execute(
+                run_id=run_id, task=TASK, unit=f"unit-{n:02d}", ordinal=n,
+                input_hash=f"input-{n}-v1", argv=command_for(n, name),
+                cwd=workspace, outputs=[name],
+            )
+            if result["status"] != "complete":
+                raise RuntimeError(f"Initial unit {n} failed: {result}")
+
+        unit7_script = (
+            "from pathlib import Path; "
+            "token=Path('unit-07-repair-token'); "
+            "output=Path('unit-07.out'); "
+            "print('DARKLAB_FIXABLE: regenerate-token') if not token.exists() else print('repaired'); "
+            "output.write_text('verified unit 7 after automatic repair') if token.exists() else None; "
+            "raise SystemExit(0 if token.exists() else 17)"
+        )
+
+        def repair_unit7(context):
+            if context["unit"] != "unit-07":
+                raise RuntimeError("Unexpected unit passed to unit-7 repair handler")
+            (context["workspace"] / "unit-07-repair-token").write_text(
+                "created by registered automatic repair handler", encoding="utf-8"
+            )
+
+        runner = RecoveryOrchestrator(
+            store, logs, max_retries=1, retry_base_seconds=0.01,
+            repair_handlers={"repairable-input-token": repair_unit7},
+        )
+        repaired = runner.execute(
+            run_id=run_id, task=TASK, unit="unit-07", ordinal=7,
+            input_hash="input-7-v1", argv=[sys.executable, "-c", unit7_script],
+            cwd=workspace, outputs=["unit-07.out"],
+        )
+        if repaired["status"] != "complete" or repaired.get("repairs") != 1:
+            raise RuntimeError(f"Automatic repair of unit 7 did not complete: {repaired}")
+
+        for n in range(8, 11):
+            name = f"unit-{n:02d}.out"
+            result = runner.execute(
+                run_id=run_id, task=TASK, unit=f"unit-{n:02d}", ordinal=n,
+                input_hash=f"input-{n}-v1", argv=command_for(n, name),
+                cwd=workspace, outputs=[name],
+            )
+            if result["status"] != "complete":
+                raise RuntimeError(f"Unit {n} failed: {result}")
+
+        for n in range(1, 7):
+            name = f"unit-{n:02d}.out"
+            result = runner.execute(
+                run_id=run_id, task=TASK, unit=f"unit-{n:02d}", ordinal=n,
+                input_hash=f"input-{n}-v1",
+                argv=[sys.executable, "-c", "raise SystemExit(99)"],
+                cwd=workspace, outputs=[name],
+            )
+            if result["status"] != "skip_completed":
+                raise RuntimeError(f"Completed unit {n} was not skipped: {result}")
+
+        checked, complete = store.verify(run_id)
+        manifest = store.seal(run_id)
+        if complete != 10 or checked != 10 or manifest["completed_units"] != 10:
+            raise RuntimeError(
+                f"Final auto-recovery checkpoint incomplete: units={complete}, files={checked}"
+            )
+        print("AUTO_RECOVERY_RESULT=PASS")
+        print("UNITS_1_TO_6=COMPLETED_AND_SKIPPED_ON_REENTRY")
+        print("UNIT_7=AUTOMATICALLY_REPAIRED_AND_RECHECKPOINTED")
+        print("UNITS_8_TO_10=COMPLETED")
+        print("FINAL_COMPLETED_UNITS=10")
+    finally:
+        store.db.close()
+
+
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("phase", choices=("prepare","continue"))
+    p.add_argument("phase", choices=("prepare","continue","auto"))
     p.add_argument("--root", type=Path, default=Path("darklab-recovery-checkpoint-demo"))
     p.add_argument("--run-id", default="darklab-e2e-run")
     p.add_argument("--failed-revision", default="synthetic-before-repair")
@@ -96,5 +177,6 @@ def main():
     p.add_argument("--source-run-id")
     a=p.parse_args()
     if a.phase=="prepare": prepare(a.root.resolve(),a.run_id,a.failed_revision)
-    else: continue_run(a.root.resolve(),a.repair_revision,a.source_run_id)
+    elif a.phase=="continue": continue_run(a.root.resolve(),a.repair_revision,a.source_run_id)
+    else: auto_recovery(a.root.resolve())
 if __name__=="__main__": main()
