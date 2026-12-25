@@ -1,14 +1,15 @@
 name: DarkLab recovery checkpoint E2E - continue after repair
 on:
+  push:
+    branches:
+      - ci/darklab-pipeline-audit
+    paths:
+      - ".pipeline/manual-recovery-run"
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: "Run ID of prepare workflow containing darklab-recovery-checkpoint"
-        required: true
-        type: string
-      repair_revision:
-        description: "New repair commit/revision identifier"
-        required: true
+        description: "Run ID of prepare workflow containing darklab-recovery-checkpoint (not needed for marker-file pushes)"
+        required: false
         type: string
 permissions:
   actions: read
@@ -27,18 +28,36 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Resolve source run ID
+        id: source
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ]; then
+            test -s .pipeline/manual-recovery-run
+            SOURCE_RUN_ID="$(tr -d '[:space:]' < .pipeline/manual-recovery-run)"
+          else
+            SOURCE_RUN_ID="$INPUT_SOURCE_RUN_ID"
+          fi
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid source run ID"; exit 2; }
+          echo "source_run_id=$SOURCE_RUN_ID" >> "$GITHUB_OUTPUT"
+
       - name: Restore prior run checkpoint artifact
         uses: actions/download-artifact@v4
         with:
           name: darklab-recovery-checkpoint
           path: darklab-recovery-checkpoint-demo
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.source_run_id }}
+          run-id: ${{ steps.source.outputs.source_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Verify restored checkpoint and continue from unit 7
         shell: bash
         env:
-          REPAIR_REVISION: ${{ inputs.repair_revision }}
+          REPAIR_REVISION: ${{ github.sha }}
         run: |
           set -euo pipefail
           test -s darklab-recovery-checkpoint-demo/state/resume.sqlite3
