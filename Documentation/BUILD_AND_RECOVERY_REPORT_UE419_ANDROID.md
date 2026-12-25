@@ -2800,3 +2800,37 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - لا يزال سبب خروج `UE4Editor-Cmd -version` بالرمز 1 غير معروف من السجل المتاح. أول تعديل تشخيصي يجب أن يجمع الأدلة الكافية لتحديده، لا أن يخفي الفشل أو يتجاوزه.
 - لم يتم بعد دمج cooked payload مع Gradle أو إثبات مسار Android النهائي لوضع PAK/OBB داخل APK أو خارجه.
 - لم يتم بعد تعديل Workflows أو تشغيل أي مرحلة في هذا الفرع؛ هذه نتائج تدقيق ساكن وخطة إصلاح وليست ادعاءً بنجاح البناء.
+
+
+## 133. إصلاحات وقائية على فرع التدقيق ومحاولة إطلاق المرحلة (2026-12-25)
+
+### التعديلات المنفذة
+- عُزل العمل في `ci/darklab-pipeline-audit`، ولم تُدفع تغييرات إلى `master` أو `fix/path-a-android-safety` أو `ci/free-runner-preflight`.
+- عُدّل `.github/workflows/ue419-darklab-android-cook-checkpoint.yml`:
+  - أصبح Push trigger مربوطاً بملف تشغيل منفصل `.pipeline/run-cook` على فرع التدقيق، بدلاً من تشغيله عند تعديل YAML نفسه.
+  - أضيف جمع `ldd` و`readelf -d` قبل تشغيل المحرر.
+  - أضيف فحص صريح للمكتبات الديناميكية المفقودة.
+  - أصبحت محاولة `UE4Editor-Cmd -version` تحفظ stdout/stderr في ملف، وتستخدم مهلة زمنية و`strace`، وتطبع آخر المخرجات وآخر استدعاءات النظام عند الفشل.
+  - أضيف رفع تشخيصات تشغيل المحرر ضمن artifact.
+  - أضيف رفع مبدئي لملفات Linux editor runtime كـcheckpoint إذا اجتاز اختبار التشغيل.
+- عُدّل `.github/workflows/ue419-darklab-android-build.yml`:
+  - أصبحت خطوة Cook مشروطة بـ`success()` بدلاً من `always()`.
+  - أزيل `-build` واستبدل بـ`-skipbuild` حتى لا يعيد Cook بناء هدف Android بعد مرحلة Compile السابقة.
+- عُدّل `.github/workflows/ue419-darklab-android-package-checkpoint.yml`:
+  - أزيل Push trigger الذي كان يشغّل الحزمة عند تعديل YAML، وأصبحت المرحلة يدوية فقط لحين إثبات تسليم Cook.
+  - صُحح checkpoint الافتراضي إلى run `51629940232` الذي يحتوي compile وGradle artifacts الموثقة.
+  - أصبح اكتشاف APK محصوراً بمخرجات Gradle الحالية بدلاً من أول APK في كامل workspace.
+  - أصبح التحقق يطلب وجود مكتبة UE4 لكل من ARMv7 وARM64 بدلاً من قبول أحدهما فقط.
+- حُدّث هذا التقرير في commit `99836c938527ddd0d2df302485474b7444176172`، ثم سُجلت التعديلات اللاحقة في commits الفرع أعلاه.
+
+### محاولة التشغيل ونتيجتها
+- أُنشئ marker الملف `.pipeline/run-cook` في commit `80280068037504e212cfca1b3413b8246ea2dc81` بهدف إطلاق مرحلة Cook على فرع التدقيق.
+- لم يظهر أي Workflow run مرتبط بالـcommit في GitHub Actions بعد التحقق من قائمة التشغيلات. لذلك لم يبدأ البناء ولم يُستهلك runner.
+- أدوات GitHub المتاحة في هذا الاتصال تتيح قراءة التشغيلات والسجلات وإعادة تشغيل jobs فاشلة، لكنها لا تعرض إجراءً لإرسال `workflow_dispatch` أو `repository_dispatch`. كما أن دفع marker عبر أداة GitHub لم ينتج عنه run ظاهر. لم أعد تشغيل job قديم لأنه سيستخدم نسخة Workflow القديمة ولن يختبر التعديلات الجديدة.
+- النتيجة: التعديلات محفوظة على فرع التدقيق، لكن لا يوجد تحقق تنفيذي لها حتى الآن. لا يُسجل أي نجاح Cook أو APK جديد.
+
+### أعمال لم تكتمل بعد
+- لم يُحسم بعد السبب الجذري لخروج UE4Editor-Cmd بالرمز 1؛ أصبح التشغيل القادم يجمع الأدلة اللازمة بدلاً من إعادة المحاولة العمياء.
+- لم يُثبت بعد مكان دمج ملفات PAK/OBB داخل مشروع Gradle/Android؛ لذلك لم أضف نسخاً تخمينياً للملفات إلى `assets` ولم أطلق Package stage على payload غير مثبت.
+- يلزم تشغيل Cook المعدّل عبر GitHub Actions ثم فحص artifact والسجلات. بعد نجاحه فقط، يمكن تسجيل run ID في `.pipeline/latest-cook-run.txt` وفتح Package stage.
+- لم يُعاد Compile Android؛ نقاط الحفظ الأصلية من run `51629940232` لم تُمس.
