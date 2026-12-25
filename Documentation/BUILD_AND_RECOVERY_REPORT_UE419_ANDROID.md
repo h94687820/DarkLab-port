@@ -3050,3 +3050,33 @@ Statically review the new runner and tests, then design stage-specific adapters 
 - Test file content blob: `a13f06c2ec985713875fd1bf99a06b8b7b6c6ba4`.
 - A repository comparison against the pre-integration branch head shows changes limited to the recovery engine, resume manager, its isolated test file, and the two recovery documentation files. No workflow YAML, trigger file, existing checkpoint, or artifact was changed.
 - The compiler-log signature was corrected to recognize common `file:line:column: error:` diagnostics. This remains classification only; it does not imply automatic source repair.
+
+
+## 140. Manual recovery fallback and isolated test workflow — 2026-12-25
+
+### Implementation
+- Added `Tools/DarkLabResume/manual_fallback.py`, a durable manual-repair state machine stored in the same SQLite database as Resume Manager.
+- Connected recovery exhaustion in `recovery_engine.py` to the gate. Unsupported/unrecoverable failures now return `manual_repair_required` and the message `Please repair manually`.
+- While a unit is awaiting manual repair, the orchestrator refuses to launch it again.
+- A repair revision must differ from the failed revision. This does not prove the repair is correct; the failed unit must run successfully and its outputs must be checkpointed.
+- Changed input fingerprints are rejected for completed units. A failed unit may be retried with a new fingerprint after the manual repair has been submitted.
+- The gate moves to `RESUMED` only after the failed unit is complete in Resume Manager.
+- Added isolated integration coverage for an unrecoverable unit, the manual gate, blocked reruns before repair submission, changed-input retry after repair, and successful gate release.
+
+### Test workflow
+- Added `.github/workflows/darklab-recovery-isolated-tests.yml`.
+- Trigger is `workflow_dispatch` only. It does not use push or path triggers.
+- It checks out the audit branch, runs Python unit tests in temporary directories, and uploads a small test report.
+- It does not invoke Unreal Engine, UBT, UAT/Cook, Gradle, or the production Android workflows.
+
+### Documentation
+- Added `Documentation/DARKLAB_AUTOMATED_RECOVERY_GUIDE.md` with implementation architecture, state transitions, code responsibilities, CLI examples, security constraints, testing instructions, and the production integration boundary.
+- Updated `Documentation/DARKLAB_RESUME_MANAGER_DESIGN.md`.
+
+### Verification status and remaining work
+- Source changes and workflow YAML were committed to `ci/darklab-pipeline-audit`.
+- The isolated workflow has not yet been dispatched; no test pass is claimed.
+- The manual gate currently provides the durable state transition and blocks/resumes the same unit through the Python orchestrator. It is not yet wired to the existing Cook/Package production workflows.
+- Cross-run upload/download of the SQLite state bundle and exact checkpoint artifacts, UBT/UAT/Gradle adapters, and automatic detection/triggering after a manual repair commit remain future integration tasks.
+- GitHub Actions cannot wait indefinitely. The production workflow must stop after publishing a durable recovery bundle and a continuation run must restore it. The Actions run must not be marked successful while the overall build remains incomplete.
+- No production build, Cook, Package workflow, master branch, PR #1, or existing checkpoint artifact was changed or executed.
