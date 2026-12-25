@@ -57,7 +57,7 @@ jobs:
       - name: Verify restored checkpoint and continue from unit 7
         shell: bash
         env:
-          REPAIR_REVISION: ${{ github.sha }}
+          REPAIR_REVISION: manual-repair-${{ github.run_id }}-${{ github.run_attempt }}
           SOURCE_RUN_ID: ${{ steps.source.outputs.source_run_id }}
         run: |
           set -euo pipefail
