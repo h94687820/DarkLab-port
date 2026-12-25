@@ -15,11 +15,11 @@ A percentage is informational only. A unit is resumable from inside its executio
 
 - SQLite uses WAL mode and FULL synchronous commits.
 - Each unit is keyed by run, task, and unit ID, with an ordinal and input fingerprint.
-- Outputs are copied into a content-addressed SHA-256 object store.
-- A unit is marked complete only after all declared outputs have been copied and verified.
+- Outputs are fingerprinted in place with SHA-256; the workflow artifact must upload those exact output paths together with the state database and manifest.
+- A unit is marked complete only after all declared outputs exist and their hashes have been recorded.
 - A completed unit with a different input fingerprint is rejected rather than reused.
 - A completed unit is reported as `skip_completed`; it must not be executed again.
-- Restore verifies each referenced object and uses filesystem reflinks where supported, falling back to a normal copy.
+- Restore verifies the already-downloaded output files in place; it does not make a second copy. This avoids doubling disk I/O during artifact import.
 - `seal` checkpoints SQLite WAL and writes a compact manifest for artifact inventory.
 
 This core is not yet wired into any production workflow. Do not treat the existence of this file as proof that Cook, Compile, or Gradle can already resume internally.
@@ -39,7 +39,7 @@ python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook b
 
 The `begin` result is either `run` or `skip_completed`. A workflow adapter must honor that result.
 
-After a tool-supported checkpoint or a completed unit:
+After a tool-supported checkpoint or a completed unit, the workflow uploads the listed output paths together with the stage state directory:
 
 ```bash
 python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook checkpoint \
@@ -52,7 +52,7 @@ python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook s
 
 For a process that provides a genuine resume token, the adapter can persist its token with `progress --resume-state`. Never store credentials, access tokens, or secrets in the resume database.
 
-Restore only the state directory for the stage that needs it:
+Download the matching stage artifact directly into the workspace first, then ask the manager to verify it. Restore only the state database for the stage that needs it:
 
 ```bash
 python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook restore \
@@ -66,11 +66,11 @@ The production workflow should not download one 12+ GB combined checkpoint for e
 1. Keep separate checkpoint artifacts/state directories for host editor, Android native outputs, Cook payload, and Gradle/package inputs.
 2. Download only the artifact(s) required by the current stage.
 3. Remove the current unnecessary Gradle checkpoint download from the Cook-only workflow; Gradle state belongs in the package stage.
-4. Use the sealed manifest to inventory objects and avoid restoring unrelated task outputs.
+4. Use the sealed manifest to inventory files and avoid downloading unrelated task artifacts.
 5. Use no/low compression for already-compressed or binary Unreal outputs; benchmark before changing compression.
 6. Use reflink restore when the runner filesystem supports it; otherwise use normal copy. Do not hard-link mutable build outputs to the checkpoint store.
-7. Keep large objects split by stable stage/unit boundaries so a new run can fetch only missing shards.
-8. Preserve artifact SHA-256 metadata and verify restored objects before they are reused.
+7. Keep large outputs split by stable stage/unit boundaries so a new run can fetch only missing artifact shards.
+8. Preserve artifact SHA-256 metadata and verify restored files before they are reused.
 
 The current Android compile artifact is about 10.04 GB and the Gradle artifact about 2.39 GB. The Android output inventory shows two very large shared libraries (about 0.94 GB ARM64 and 0.91 GB ARMv7). These figures show why selective artifacts are necessary; they do not yet prove which intermediate directories can safely be omitted. Do not strip symbols or discard Intermediate outputs until their consumers are identified and validated.
 
@@ -84,7 +84,7 @@ The current Android compile artifact is about 10.04 GB and the Gradle artifact a
 
 ## Persistence and failure model
 
-GitHub-hosted runners are ephemeral. A local SQLite database or object directory is not durable across jobs unless it is uploaded or stored externally. Each production checkpoint boundary must therefore publish a sealed, immutable artifact shard. The workflow must restore those shards before asking the manager to skip completed units.
+GitHub-hosted runners are ephemeral. A local SQLite database is not durable across jobs unless it is uploaded or stored externally. Output files themselves are stored directly in the artifact rather than duplicated in a second object directory. Each production checkpoint boundary must therefore publish a sealed, immutable artifact shard. The workflow must restore those shards before asking the manager to skip completed units.
 
 GitHub Actions artifacts have retention/size constraints and are not a permanent database. The chosen retention period and available storage quota must be checked before relying on them for long-running recovery. A hard runner loss between two remote checkpoint publications can still lose work after the last published checkpoint; the design must minimize that window and report it honestly.
 
