@@ -32,6 +32,20 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s Tools/DarkLabResume -p 'test_*.py' -v
 
+      - name: Compile recovery and checkpoint modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile Tools/DarkLabResume/resume_manager.py Tools/DarkLabResume/recovery_engine.py Tools/DarkLabResume/manual_fallback.py Tools/DarkLabResume/checkpoint_e2e.py
+
+      - name: Smoke-test checkpoint prepare and continuation in isolated temporary storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/darklab-checkpoint-smoke"
+          python Tools/DarkLabResume/checkpoint_e2e.py prepare --root "$ROOT" --run-id "smoke-$GITHUB_RUN_ID" --failed-revision before-fix
+          python Tools/DarkLabResume/checkpoint_e2e.py continue --root "$ROOT" --repair-revision after-fix
+
       - name: Verify manual fallback message contract
         shell: bash
         run: |
