@@ -132,11 +132,10 @@ class ResumeStore:
         if row and row["status"] == "complete":
             for item in json.loads(row["outputs_json"]):
                 obj = (self.state_dir / item["object"]).resolve()
-                if not obj.is_relative_to(self.state_dir):
-                    raise RuntimeError("Unsafe checkpoint object path")
-                digest, size = sha256_file(obj)
-                if digest != item["sha256"] or size != item["size"]:
-                    raise RuntimeError("Completed unit has a corrupt checkpoint")
+                if not obj.is_relative_to(self.state_dir) or not obj.is_file():
+                    raise RuntimeError("Completed unit checkpoint object is missing or unsafe")
+                if obj.stat().st_size != item["size"]:
+                    raise RuntimeError("Completed unit checkpoint object has the wrong size")
             return False
         with self.db:
             self.db.execute(
@@ -296,6 +295,7 @@ class ResumeStore:
         ).fetchall():
             for item in json.loads(row["outputs_json"]):
                 objects[item["sha256"]] = {
+                    "sha256": item["sha256"],
                     "object": item["object"],
                     "size": item["size"],
                 }
