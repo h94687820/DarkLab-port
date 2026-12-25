@@ -282,12 +282,13 @@ jobs:
                       values[key.strip()] = value.strip()
           values["sdk.dir"] = sys.argv[2]
           values["ndk.dir"] = sys.argv[3]
-          path.write_text("\\n".join(f"{key}={value}" for key, value in values.items()) + "\\n")
+          path.write_text("\n".join(f"{key}={value}" for key, value in values.items()) + "\n")
           print("GRADLE_LOCAL_PROPERTIES_REBOUND_TO_CURRENT_RUNNER")
           PY
           chmod +x "$GRADLE_ROOT/gradlew"
           grep -F "sdk.dir=$ANDROID_HOME" "$GRADLE_ROOT/local.properties"
           grep -F "ndk.dir=$NDKROOT" "$GRADLE_ROOT/local.properties"
+
       - name: Build Linux UE4Editor-Cmd host required by UAT
         shell: bash
         run: |
