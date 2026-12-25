@@ -296,7 +296,7 @@ jobs:
           cd "$RUNNER_TEMP/ue419/Engine"
           test "$(readlink -f "$(command -v clang)")" = "$(readlink -f "$LLVM_ROOT/bin/clang")"
           clang --version | grep -q "^clang version 5\.0\.0"
-          ENGINE_BIN="$RUNNER_TEMP/ue419/Engine/Binaries/Linux"
+          ENGINE_BIN="$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux"
           EDITOR_CMD="$ENGINE_BIN/UE4Editor-Cmd"
           EDITOR_EXE="$ENGINE_BIN/UE4Editor"
           if [ ! -x "$EDITOR_CMD" ] && [ ! -x "$EDITOR_EXE" ]; then
@@ -329,7 +329,7 @@ jobs:
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
           test -f "$GITHUB_WORKSPACE/DarkLab.uproject"
-          test -x "$RUNNER_TEMP/ue419/Engine/Binaries/Linux/UE4Editor-Cmd"
+          test -x "$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux/UE4Editor-Cmd"
           test -d "$GITHUB_WORKSPACE/Binaries/Android"
           echo "=== UAT cook/stage only; explicitly skip Android target build and APK packaging ==="
           set +e
