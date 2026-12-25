@@ -34,7 +34,8 @@ jobs:
             Tools/DarkLabResume/resume_manager.py \
             Tools/DarkLabResume/recovery_engine.py \
             Tools/DarkLabResume/manual_fallback.py \
-            Tools/DarkLabResume/test_recovery_engine.py
+            Tools/DarkLabResume/test_recovery_engine.py \
+            Tools/DarkLabResume/checkpoint_e2e.py
 
       - name: Run recovery integration tests
         shell: bash
@@ -43,6 +44,13 @@ jobs:
           python -m unittest discover \
             -s Tools/DarkLabResume \
             -p 'test_*.py' -v 2>&1 | tee "$RUNNER_TEMP/darklab-recovery-auto-repair-tests.log"
+
+      - name: Run full synthetic auto-repair and resume scenario
+        shell: bash
+        run: |
+          set -euo pipefail
+          python Tools/DarkLabResume/checkpoint_e2e.py auto \
+            --root "$RUNNER_TEMP/darklab-auto-recovery-e2e"
 
       - name: Upload validation log
         if: always()
