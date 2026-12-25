@@ -295,7 +295,7 @@ jobs:
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py run --stage cook-package -- \
-            bash -lc 'cd "$RUNNER_TEMP/ue419/Engine" && export ANDROID_HOME="$RUNNER_TEMP/android-sdk" ANDROID_SDK_ROOT="$RUNNER_TEMP/android-sdk" NDKROOT="$RUNNER_TEMP/android-ndk-r12b" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project="$GITHUB_WORKSPACE/DarkLab.uproject" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -stage -pak -package -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose'
+            bash -lc 'cd "$RUNNER_TEMP/ue419/Engine" && export ANDROID_HOME="$RUNNER_TEMP/android-sdk" ANDROID_SDK_ROOT="$RUNNER_TEMP/android-sdk" NDKROOT="$RUNNER_TEMP/android-ndk-r12b" && rm -rf "$GITHUB_WORKSPACE/Saved/StagedBuilds" "$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle/app/build/outputs" && rm -f "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project="$GITHUB_WORKSPACE/DarkLab.uproject" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -stage -pak -package -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose'
 
       - name: Upload validated DarkLab Android APK
         if: success()
