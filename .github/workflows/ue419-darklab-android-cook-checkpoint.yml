@@ -364,6 +364,7 @@ jobs:
             -project="$GITHUB_WORKSPACE/DarkLab.uproject" \
             -noP4 -platform=Android -clientconfig=Development \
             -cook -stage -pak -skipbuild -skippackage \
+            -AdditionalCookerOptions=-nullrhi \
             -utf8output -unattended -verbose \
             2>&1 | tee "$RUNNER_TEMP/darklab-android-cook-stage.log"
           UAT_STATUS=${PIPESTATUS[0]}
