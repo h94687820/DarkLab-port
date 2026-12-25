@@ -3041,3 +3041,12 @@ The Cook checkpoint path is not yet resumable: no previous Cook payload artifact
 ### Next integration stage
 
 Statically review the new runner and tests, then design stage-specific adapters and manifests. Only after that review should the Cook/Compile/Package workflows be modified. Workflow execution remains separate from this source integration.
+
+
+### Source-level review checkpoint
+
+- Recovery engine latest commit at this review point: `d83d9e47a600b3b40a5b4068bcfd3478d94fb8bb`.
+- Resume manager latest content blob: `0e52a517a872af5aeb1976760ed9b57306acfd9d`.
+- Test file content blob: `a13f06c2ec985713875fd1bf99a06b8b7b6c6ba4`.
+- A repository comparison against the pre-integration branch head shows changes limited to the recovery engine, resume manager, its isolated test file, and the two recovery documentation files. No workflow YAML, trigger file, existing checkpoint, or artifact was changed.
+- The compiler-log signature was corrected to recognize common `file:line:column: error:` diagnostics. This remains classification only; it does not imply automatic source repair.
