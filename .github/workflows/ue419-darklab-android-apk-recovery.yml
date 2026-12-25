@@ -25,11 +25,45 @@ jobs:
           ref: ci/darklab-pipeline-audit
           lfs: true
 
-      - name: Restore previous production recovery bundle
+      - name: Restore recovery database and manifests
         if: ${{ inputs.resume_run_id != '' }}
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: darklab-android-production-recovery-bundle
+          name: darklab-android-production-recovery-state
+          path: .
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore Android native compile outputs
+        if: ${{ inputs.resume_run_id != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: darklab-android-production-compile-binaries
+          path: .
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore generated Gradle packaging project
+        if: ${{ inputs.resume_run_id != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: darklab-android-production-gradle-project
+          path: .
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore completed staged Android payload
+        if: ${{ inputs.resume_run_id != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: darklab-android-production-staged-payload
           path: .
           repository: ${{ github.repository }}
           run-id: ${{ inputs.resume_run_id }}
@@ -262,21 +296,46 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload production recovery bundle for safe continuation
+      - name: Preserve recovery database, manifests and final APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: darklab-android-production-recovery-bundle
+          name: darklab-android-production-recovery-state
           path: |
             .darklab-resume/
             artifacts/checkpoints/
             artifacts/DarkLab-Android-Development.apk
-            Binaries/Android/
-            Intermediate/Android/
-            Intermediate/Build/Android/
-            Saved/Cooked/
-            Saved/StagedBuilds/
           include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+          compression-level: 0
+
+      - name: Preserve Android native compile outputs
+        if: always() && hashFiles('Binaries/Android/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-android-production-compile-binaries
+          path: Binaries/Android/
+          if-no-files-found: ignore
+          retention-days: 14
+          compression-level: 0
+
+      - name: Preserve generated Gradle packaging project
+        if: always() && hashFiles('Intermediate/Android/APK/gradle/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-android-production-gradle-project
+          path: Intermediate/Android/APK/gradle/
+          if-no-files-found: ignore
+          retention-days: 14
+          compression-level: 0
+
+      - name: Preserve completed staged Android payload
+        if: always() && hashFiles('Saved/StagedBuilds/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-android-production-staged-payload
+          path: Saved/StagedBuilds/
           if-no-files-found: ignore
           retention-days: 14
           compression-level: 0
