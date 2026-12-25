@@ -235,3 +235,17 @@ New validation workflow:
 This workflow has been authored but must not be described as passing until it is manually dispatched and its complete logs/artifact are inspected. It does not invoke Unreal, UBT, UAT/Cook, Gradle, or any production build workflow.
 
 The CLI entry point currently has no generic way to load arbitrary repair handlers. Production stage adapters must register only narrowly scoped, reviewed handlers. The presence of this extension point does not mean compiler diagnostics, C++ source errors, or UE 4.19 Cook failures are automatically repairable.
+
+
+## 13. UE 4.19 Android APK production adapter
+
+The new manual-only workflow `.github/workflows/ue419-darklab-android-apk-recovery.yml` connects the Recovery Engine to two production stages:
+
+1. Android target compile.
+2. One combined UAT Cook/Stage/Pak/Package unit.
+
+The adapter is `Tools/DarkLabResume/ue419_stage_runner.py`. It fingerprints the stage inputs, registers each unit in the existing SQLite ResumeStore, uses bounded recovery retries, writes SHA-256 output manifests, and routes unsupported failures through the manual-repair gate. A prior run can be restored using the workflow's `resume_run_id` input and the `darklab-android-production-recovery-bundle` artifact.
+
+The Cook+Package UAT call remains a single opaque unit. The workflow does not claim per-asset Cook continuation or arbitrary mid-Cook recovery. A failed UAT unit is rerun as a whole after a new revision. The Linux UE4Editor-Cmd host is rebuilt on continuation; it is not yet checkpointed across runs.
+
+The APK is published only after checking the package ID, ZIP alignment, ARMv7/ARM64 native libraries, and presence of cooked PAK/OBB content. This workflow is authored but must not be described as passing until manually dispatched and its logs and artifact are inspected. A real-device install and gameplay test remain necessary.
