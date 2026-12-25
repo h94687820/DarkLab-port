@@ -133,6 +133,8 @@ class ResumeStore:
             raise RuntimeError("Unit inputs changed; refusing to reuse its checkpoint")
         if row and row["status"] == "complete":
             records = json.loads(row["outputs_json"])
+            if not records:
+                raise RuntimeError("Completed unit has no declared outputs")
             metadata_matches = row["verified_at"] is not None and all(
                 self._output_metadata_matches(item) for item in records
             )
@@ -250,6 +252,8 @@ class ResumeStore:
         now = time.time()
         for row in rows:
             records = self._verify_unit_outputs(row["outputs_json"])
+            if not records:
+                raise RuntimeError(f"Completed unit has no declared outputs: {row['task']}/{row['unit']}")
             verified += len(records)
             with self.db:
                 self.db.execute(
