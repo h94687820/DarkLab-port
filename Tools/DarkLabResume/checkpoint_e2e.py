@@ -44,10 +44,12 @@ def prepare(root: Path, run_id: str, failed_revision: str) -> None:
         print("PREPARE_RESULT=MANUAL_GATE_AND_CHECKPOINT_SAVED")
         print(f"COMPLETED_BEFORE_FAILURE={manifest['completed_units']}")
     finally: store.db.close()
-def continue_run(root: Path, repair_revision: str) -> None:
+def continue_run(root: Path, repair_revision: str, source_run_id: str | None = None) -> None:
     state, workspace, logs = root / "state", root / "workspace", root / "logs"
     pending = json.loads((root / "pending.json").read_text(encoding="utf-8"))
     run_id = pending["run_id"]
+    if source_run_id and run_id != f"e2e-{source_run_id}":
+        raise RuntimeError("Checkpoint artifact run ID does not match the requested source workflow run")
     store = ResumeStore(state, workspace)
     try:
         verified = store.verify_import(run_id, TASK)
@@ -91,7 +93,8 @@ def main():
     p.add_argument("--run-id", default="darklab-e2e-run")
     p.add_argument("--failed-revision", default="synthetic-before-repair")
     p.add_argument("--repair-revision", default="synthetic-after-repair")
+    p.add_argument("--source-run-id")
     a=p.parse_args()
     if a.phase=="prepare": prepare(a.root.resolve(),a.run_id,a.failed_revision)
-    else: continue_run(a.root.resolve(),a.repair_revision)
+    else: continue_run(a.root.resolve(),a.repair_revision,a.source_run_id)
 if __name__=="__main__": main()
