@@ -1,0 +1,56 @@
+name: DarkLab recovery and manual fallback isolated tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: darklab-recovery-isolated-tests
+  cancel-in-progress: false
+
+jobs:
+  isolated-tests:
+    name: Test resume, recovery and manual fallback (no Unreal build)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: ci/darklab-pipeline-audit
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run isolated recovery tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s Tools/DarkLabResume -p 'test_*.py' -v
+
+      - name: Verify manual fallback message contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("Tools/DarkLabResume/manual_fallback.py").read_text()
+          assert "MANUAL_REPAIR_REQUIRED" in source
+          assert "REPAIR_SUBMITTED" in source
+          assert "RESUMED" in source
+          print("MANUAL_FALLBACK_STATE_CONTRACT=PASS")
+          print("Please repair manually")
+          PY
+
+      - name: Upload isolated test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-recovery-isolated-test-report
+          path: Tools/DarkLabResume/*.py
+          if-no-files-found: error
+          retention-days: 7
