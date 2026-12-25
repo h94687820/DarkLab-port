@@ -197,9 +197,8 @@ def run_stage(stage: str, workspace: Path, state_dir: Path, log_dir: Path,
         pending = gate.get(run_id, "android", stage)
         if pending and pending["state"] == ManualRecoveryGate.REQUIRED:
             repair_revision = os.environ.get("GITHUB_SHA", "unknown")
-            previous_unit = store.get_unit(run_id, "android", stage)
-            if repair_revision == pending["failed_revision"] or (previous_unit and previous_unit["input_hash"] == input_hash):
-                print("MANUAL_REPAIR_REQUIRED: no relevant stage input or source revision change was detected")
+            if repair_revision == pending["failed_revision"]:
+                print("MANUAL_REPAIR_REQUIRED: the source revision has not changed")
                 print(json.dumps(pending, indent=2))
                 return 2
             gate.submit_repair(run_id, "android", stage, repair_revision)
