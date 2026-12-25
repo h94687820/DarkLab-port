@@ -375,7 +375,7 @@ jobs:
           compression-level: 0
 
       - name: Cook and stage complete DarkLab Android game content
-        if: always()
+        if: success()
         shell: bash
         run: |
           set -euo pipefail
@@ -393,7 +393,7 @@ jobs:
           Engine/Build/BatchFiles/RunUAT.sh BuildCookRun \
             -project="$GITHUB_WORKSPACE/DarkLab.uproject" \
             -noP4 -platform=Android -clientconfig=Development \
-            -build -cook -stage -pak -skippackage \
+            -skipbuild -cook -stage -pak -skippackage \
             -utf8output -unattended -verbose \
             2>&1 | tee "$RUNNER_TEMP/darklab-android-cook-stage.log"
           UAT_STATUS=${PIPESTATUS[0]}
