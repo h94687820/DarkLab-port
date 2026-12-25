@@ -2932,3 +2932,28 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - لا يوجد Workflow أو Action أو Build أو Test تم تشغيله خلال هذه المرحلة.
 - لا يزال المدير غير مربوط بواجهات UBT/UAT/Gradle، ولا تزال آلية نقل قاعدة الحالة والـmanifest ومخرجات الوحدات كـartifacts منفصلة غير مطبقة.
 - لا تزال ملفات `master` وPR #1 دون تغيير.
+
+
+## 137. إزالة تنزيل Compile checkpoint غير المستخدم من Package stage (2026-12-25)
+
+### التدقيق
+- تمت مراجعة كامل Workflow `ue419-darklab-android-package-checkpoint.yml`.
+- Package stage ينفذ `./gradlew :app:assembleDebug` داخل `Intermediate/Android/APK/gradle`، ويتحقق من وجود مكتبات `.so` داخل مجلد Gradle نفسه.
+- لا توجد أي إشارة لاحقة إلى `Binaries/Android` أو `Intermediate/Build/Android` أو ملفات أخرى من artifact `darklab-android-compile-checkpoint`.
+- سجل البناء السابق يؤكد أن ملفات `.so` نُسخت بالفعل إلى مشروع Gradle أثناء إنشاء checkpoint؛ كما أن فحص Package workflow يطلب وجود هذه الملفات داخل Gradle checkpoint.
+
+### التعديل
+- في commit `2fbe8b0c68b3f2f8a26f0594cc9bba4dc05cc661` حُذف تنزيل `darklab-android-compile-checkpoint` من Package workflow.
+- صُحح وصف input ليطلب run ID يحتوي Gradle checkpoint فقط.
+- تم التحقق ساكناً من بقاء Workflow يدوياً فقط، ومن استمرار تنزيل Gradle checkpoint وفحص مكتباته، وعدم وجود مرجع إلى compile artifact.
+
+### أثر النقل المتوقع
+- Package stage يتجنب تنزيل نحو 10.04 GB غير مستخدمة.
+- Cook stage يتجنب تنزيل نحو 2.39 GB من Gradle checkpoint.
+- التوفير المقصود هنا هو تجنب نقل artifacts غير لازمة، لا حذف الملفات من المصدر أو من checkpoints المحفوظة.
+- لا يزال Package stage لا يدمج Cook payload؛ ولذلك لا ينتج هذا التعديل وحده APK لعبة قابل للعب. يجب ربط Cook payload بالـGradle package لاحقاً والتحقق من وجود ملفات اللعبة فعلياً داخل APK/OBB.
+
+### الحالة
+- وثيقة التصميم حُدّثت في commit `4d86eb51eb3c986495972c5c05185f5d213a26f5`.
+- لم يتم تشغيل Package أو Cook workflow أو أي اختبار.
+- لا يزال `master` وPR #1 دون تغيير.
