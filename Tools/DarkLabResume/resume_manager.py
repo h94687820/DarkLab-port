@@ -56,6 +56,7 @@ def atomic_json(path: Path, value: object) -> None:
 class ResumeStore:
     def __init__(self, state_dir: Path, workspace: Path):
         self.state_dir = state_dir.resolve()
+        self.state_dir.mkdir(parents=True, exist_ok=True)
         self.workspace = workspace.resolve()
         self.db_path = self.state_dir / "resume.sqlite3"
         self.db = sqlite3.connect(self.db_path, timeout=60)
@@ -131,20 +132,19 @@ class ResumeStore:
         if row and row["input_hash"] != input_hash:
             raise RuntimeError("Unit inputs changed; refusing to reuse its checkpoint")
         if row and row["status"] == "complete":
-            if row["verified_at"] is None:
-                self._verify_unit_outputs(row["outputs_json"])
+            records = json.loads(row["outputs_json"])
+            metadata_matches = row["verified_at"] is not None and all(
+                self._output_metadata_matches(item) for item in records
+            )
+            if not metadata_matches:
+                records = self._verify_unit_outputs(row["outputs_json"])
+                now = time.time()
                 with self.db:
                     self.db.execute(
-                        "UPDATE units SET verified_at=?,updated_at=? WHERE run_id=? AND task=? AND unit=?",
-                        (time.time(), time.time(), run_id, task, unit),
+                        """UPDATE units SET outputs_json=?,verified_at=?,updated_at=?
+                           WHERE run_id=? AND task=? AND unit=?""",
+                        (json.dumps(records, sort_keys=True), now, now, run_id, task, unit),
                     )
-            else:
-                for item in json.loads(row["outputs_json"]):
-                    output = (self.workspace / item["path"]).resolve()
-                    if not output.is_relative_to(self.workspace) or not output.is_file():
-                        raise RuntimeError("Completed unit output is missing or unsafe")
-                    if output.stat().st_size != item["size"]:
-                        raise RuntimeError("Completed unit output has the wrong size")
             return False
         with self.db:
             self.db.execute(
@@ -171,15 +171,38 @@ class ResumeStore:
             if cursor.rowcount != 1:
                 raise RuntimeError("Unit is not registered as running")
 
+    @staticmethod
+    def _stat_fields(path: Path) -> dict:
+        info = path.stat()
+        return {
+            "mtime_ns": info.st_mtime_ns,
+            "ctime_ns": info.st_ctime_ns,
+            "inode": info.st_ino,
+        }
+
+    def _output_metadata_matches(self, item: dict) -> bool:
+        output = (self.workspace / item["path"]).resolve()
+        if not output.is_relative_to(self.workspace) or not output.is_file():
+            return False
+        info = output.stat()
+        return (
+            info.st_size == item["size"]
+            and item.get("mtime_ns") == info.st_mtime_ns
+            and item.get("ctime_ns") == info.st_ctime_ns
+            and item.get("inode") == info.st_ino
+        )
+
     def _describe_output(self, source: Path) -> dict:
         digest, size = sha256_file(source)
         return {
             "sha256": digest,
             "size": size,
             "path": str(source.relative_to(self.workspace)),
+            **self._stat_fields(source),
         }
 
-    def _verify_unit_outputs(self, outputs_json: str) -> None:
+    def _verify_unit_outputs(self, outputs_json: str) -> list[dict]:
+        verified = []
         for item in json.loads(outputs_json):
             output = (self.workspace / item["path"]).resolve()
             if not output.is_relative_to(self.workspace) or not output.is_file():
@@ -187,6 +210,13 @@ class ResumeStore:
             digest, size = sha256_file(output)
             if digest != item["sha256"] or size != item["size"]:
                 raise RuntimeError(f"Checkpoint output failed SHA-256 verification: {item['path']}")
+            verified.append({
+                "sha256": digest,
+                "size": size,
+                "path": item["path"],
+                **self._stat_fields(output),
+            })
+        return verified
 
     def checkpoint(self, run_id: str, task: str, unit: str,
                    output_paths: list[str]) -> None:
@@ -219,12 +249,14 @@ class ResumeStore:
         verified = 0
         now = time.time()
         for row in rows:
-            self._verify_unit_outputs(row["outputs_json"])
-            verified += len(json.loads(row["outputs_json"]))
+            records = self._verify_unit_outputs(row["outputs_json"])
+            verified += len(records)
             with self.db:
                 self.db.execute(
-                    "UPDATE units SET verified_at=?,updated_at=? WHERE run_id=? AND task=? AND unit=?",
-                    (now, now, row["run_id"], row["task"], row["unit"]),
+                    """UPDATE units SET outputs_json=?,verified_at=?,updated_at=?
+                       WHERE run_id=? AND task=? AND unit=?""",
+                    (json.dumps(records, sort_keys=True), now, now,
+                     row["run_id"], row["task"], row["unit"]),
                 )
         return verified
 
