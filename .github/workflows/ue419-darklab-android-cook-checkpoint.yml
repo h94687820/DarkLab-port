@@ -1,11 +1,12 @@
 name: UE 4.19 DarkLab Android Cook from saved checkpoints
 
 on:
+  # Trigger through a dedicated marker commit only; editing this workflow must not launch a long build.
   push:
     branches:
-      - ci/free-runner-preflight
+      - ci/darklab-pipeline-audit
     paths:
-      - ".github/workflows/ue419-darklab-android-cook-checkpoint.yml"
+      - ".pipeline/run-cook"
   workflow_dispatch:
     inputs:
       checkpoint_run_id:
@@ -55,7 +56,7 @@ jobs:
           set -euo pipefail
           test -n "${UE_SOURCE_TOKEN:-}"
           sudo apt-get update
-          sudo apt-get install -y mono-devel mono-xbuild build-essential libtinfo5 libncurses5 xz-utils unzip
+          sudo apt-get install -y mono-devel mono-xbuild build-essential libtinfo5 libncurses5 xz-utils unzip strace
           mkdir -p "$RUNNER_TEMP/ue419"
           AUTH_HEADER="$(printf 'h94687820:%s' "$UE_SOURCE_TOKEN" | base64 -w0)"
           cd "$RUNNER_TEMP/ue419"
@@ -317,7 +318,31 @@ jobs:
             echo "CREATED_CMD_COMPATIBILITY_SYMLINK=$EDITOR_CMD"
           fi
           test -x "$EDITOR_CMD"
-          "$EDITOR_CMD" -version
+          echo "=== Capture editor runtime dependencies before launch ==="
+          ldd "$EDITOR_CMD" | tee "$RUNNER_TEMP/editor-ldd.txt"
+          readelf -d "$EDITOR_CMD" > "$RUNNER_TEMP/editor-dynamic-section.txt"
+          if ldd "$EDITOR_CMD" | grep -q "not found"; then
+            echo "ERROR: editor has unresolved shared-library dependencies"
+            exit 1
+          fi
+          echo "=== Run exact editor version probe with complete stdout/stderr and syscall trace ==="
+          set +e
+          timeout --signal=TERM --kill-after=15s 120s strace -ff -tt -s 256 \
+            -o "$RUNNER_TEMP/editor-startup.strace" \
+            "$EDITOR_CMD" -version > "$RUNNER_TEMP/editor-startup.log" 2>&1
+          EDITOR_STATUS=$?
+          set -e
+          echo "UE419_EDITOR_VERSION_EXIT_CODE=$EDITOR_STATUS"
+          echo "=== Last editor startup output ==="
+          tail -200 "$RUNNER_TEMP/editor-startup.log" || true
+          echo "=== Recent syscall trace tails ==="
+          for f in "$RUNNER_TEMP"/editor-startup.strace*; do
+            [ -f "$f" ] && { echo "--- $f"; tail -80 "$f"; }
+          done
+          if [ "$EDITOR_STATUS" -ne 0 ]; then
+            echo "RESULT=UE419_EDITOR_RUNTIME_PROBE_FAILED_WITH_DIAGNOSTICS"
+            exit "$EDITOR_STATUS"
+          fi
           echo "RESULT=UE419_EDITOR_CMD_READY"
 
       - name: Cook and stage Android content using saved Android target outputs
@@ -381,6 +406,10 @@ jobs:
           name: ue419-darklab-cook-checkpoint-diagnostics
           path: |
             ${{ runner.temp }}/ue419-editor-build.log
+            ${{ runner.temp }}/editor-startup.log
+            ${{ runner.temp }}/editor-startup.strace*
+            ${{ runner.temp }}/editor-ldd.txt
+            ${{ runner.temp }}/editor-dynamic-section.txt
             ${{ runner.temp }}/darklab-android-cook-stage.log
             ${{ runner.temp }}/cooked-payload-inventory.txt
             ${{ runner.temp }}/cooked-payload-sha256.txt
