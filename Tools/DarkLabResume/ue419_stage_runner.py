@@ -126,9 +126,8 @@ def collect_stage_manifest(stage: str, workspace: Path) -> Path:
                               if p.is_file() and p.stat().st_size > 0
                               and p.suffix.lower() in (".pak", ".obb")]
         embedded_payload_bytes = sum(size for _, size in embedded_payload)
-        staged_payload_bytes = sum(p.stat().st_size for p in staged_payload)
-        if embedded_payload_bytes + staged_payload_bytes <= 1048576:
-            raise RuntimeError("Cooked .pak/.obb payload is missing or smaller than 1 MiB")
+        if embedded_payload_bytes <= 1048576:
+            raise RuntimeError("The APK does not contain at least 1 MiB of embedded cooked .pak/.obb data; standalone APK requirement failed")
         artifact_apk = workspace / "artifacts/DarkLab-Android-Development.apk"
         artifact_apk.parent.mkdir(parents=True, exist_ok=True)
         if apk.resolve() != artifact_apk.resolve():
