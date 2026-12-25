@@ -114,14 +114,19 @@ def collect_stage_manifest(stage: str, workspace: Path) -> Path:
                 raise RuntimeError("APK is missing ARMv7 libUE4.so")
             if "lib/arm64-v8a/libUE4.so" not in names:
                 raise RuntimeError("APK is missing ARM64 libUE4.so")
-            embedded_payload = [(info.filename, info.file_size) for info in archive.infolist()\n                                if info.filename.lower().endswith((".pak", ".obb"))]
+            embedded_payload = [
+                (info.filename, info.file_size) for info in archive.infolist()
+                if info.filename.lower().endswith((".pak", ".obb"))
+            ]
         staged_payload = []
         if staged.exists():
             staged_payload = [p for p in staged.rglob("*")
                               if p.is_file() and p.stat().st_size > 0
                               and p.suffix.lower() in (".pak", ".obb")]
-        if not embedded_paks and not staged_payload:
-            raise RuntimeError("No cooked .pak/.obb payload found in APK or Saved/StagedBuilds")
+        embedded_payload_bytes = sum(size for _, size in embedded_payload)
+        staged_payload_bytes = sum(p.stat().st_size for p in staged_payload)
+        if embedded_payload_bytes + staged_payload_bytes <= 1048576:
+            raise RuntimeError("Cooked .pak/.obb payload is missing or smaller than 1 MiB")
         artifact_apk = workspace / "artifacts/DarkLab-Android-Development.apk"
         artifact_apk.parent.mkdir(parents=True, exist_ok=True)
         if apk.resolve() != artifact_apk.resolve():
