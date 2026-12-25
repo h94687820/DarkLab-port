@@ -10,7 +10,6 @@ import argparse
 import hashlib
 import json
 import os
-import shutil
 import sqlite3
 import sys
 import tempfile
@@ -306,6 +305,27 @@ class ResumeStore:
         return checked, len(rows)
 
     def seal(self, run_id: str) -> dict:
+        rows = self.db.execute(
+            """SELECT run_id,task,unit,outputs_json,verified_at
+               FROM units WHERE run_id=? AND status='complete'""",
+            (run_id,),
+        ).fetchall()
+        now = time.time()
+        for row in rows:
+            records = json.loads(row["outputs_json"])
+            if not records:
+                raise RuntimeError(f"Cannot seal completed unit without outputs: {row['task']}/{row['unit']}")
+            if row["verified_at"] is None or not all(
+                self._output_metadata_matches(item) for item in records
+            ):
+                records = self._verify_unit_outputs(row["outputs_json"])
+                with self.db:
+                    self.db.execute(
+                        """UPDATE units SET outputs_json=?,verified_at=?,updated_at=?
+                           WHERE run_id=? AND task=? AND unit=?""",
+                        (json.dumps(records, sort_keys=True), now, now,
+                         row["run_id"], row["task"], row["unit"]),
+                    )
         self.db.commit()
         self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         units = self.status(run_id)
