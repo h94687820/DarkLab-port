@@ -57,12 +57,12 @@ def project_input_hash(workspace: Path, stage: str) -> str:
     adapter = workspace / "Tools/DarkLabResume/ue419_stage_runner.py"
     if adapter.is_file():
         digest, size = digest_file(adapter)
-        h.update(f"adapter|{size}|{digest}\\n".encode())
+        h.update(f"adapter|{size}|{digest}\n".encode())
     if stage == "cook-package":
         workflow = workspace / ".github/workflows/ue419-darklab-android-apk-recovery.yml"
         if workflow.is_file():
             digest, size = digest_file(workflow)
-            h.update(f"workflow|{size}|{digest}\\n".encode())
+            h.update(f"workflow|{size}|{digest}\n".encode())
     h.update(os.environ.get("DARKLAB_ENGINE_COMMIT", "unknown").encode())
     h.update(b"UE4.19|Android|Development|API26|NDK-r12b")
     return h.hexdigest()
@@ -114,7 +114,7 @@ def collect_stage_manifest(stage: str, workspace: Path) -> Path:
                 raise RuntimeError("APK is missing ARMv7 libUE4.so")
             if "lib/arm64-v8a/libUE4.so" not in names:
                 raise RuntimeError("APK is missing ARM64 libUE4.so")
-            embedded_paks = [name for name in names if name.lower().endswith((".pak", ".obb"))]
+            embedded_payload = [(info.filename, info.file_size) for info in archive.infolist()\n                                if info.filename.lower().endswith((".pak", ".obb"))]
         staged_payload = []
         if staged.exists():
             staged_payload = [p for p in staged.rglob("*")
