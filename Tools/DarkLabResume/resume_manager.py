@@ -19,7 +19,6 @@ from pathlib import Path
 
 SCHEMA_VERSION = 1
 CHUNK_SIZE = 8 * 1024 * 1024
-FICLONE = 0x40049409
 
 
 def sha256_file(path: Path) -> tuple[str, int]:
@@ -332,7 +331,7 @@ def main() -> int:
             print(json.dumps(store.status(args.run_id), indent=2))
         elif args.command == "verify":
             checked, units = store.verify(args.run_id)
-            print(json.dumps({"verified_objects": checked, "completed_units": units}))
+            print(json.dumps({"verified_files": checked, "completed_units": units}))
         elif args.command == "seal":
             manifest = store.seal(args.run_id)
             print(json.dumps({
