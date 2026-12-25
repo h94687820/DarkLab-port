@@ -3106,3 +3106,37 @@ The existing six-hour UE4.19 Cook workflow and Android package workflow remain u
 - The continuation script checks the artifact's embedded `e2e-<run_id>` against the selected source run ID before using it.
 - The pushed commit SHA is passed as the repair revision. The manual continuation path remains available through `workflow_dispatch`.
 - This auto-trigger is deliberately scoped to the synthetic E2E harness and is not yet connected to the production Cook/Package workflows.
+
+
+## 142. Recovery-aware full Android APK workflow authored — 2026-12-25
+
+### Added
+- `.github/workflows/ue419-darklab-android-apk-recovery.yml`
+- `Tools/DarkLabResume/ue419_stage_runner.py`
+
+### Workflow behavior
+- Manual `workflow_dispatch` only; no push, schedule, or automatic production trigger.
+- Checks out the current `ci/darklab-pipeline-audit` branch with Git LFS assets.
+- Restores the historical UE 4.19 toolchain used by the existing build path: UE `4.19.0-release`, verified NDK r12b, Android SDK API 26 / Build Tools 26.0.2, JDK 8 for legacy packaging, Gradle 3.5, and the pinned host Clang 5.0.0 archive.
+- Compiles the Android target through the recovery-aware stage runner.
+- Builds and probes the Linux `UE4Editor-Cmd` host needed by UAT.
+- Runs one complete UAT `BuildCookRun` operation with Cook, Stage, Pak, and Package enabled. Unlike the existing checkpoint Cook workflow, this candidate does not pass `-skippackage`.
+- Locates and validates the resulting Development APK: package ID `com.darklab.port`, ZIP alignment, ARMv7 and ARM64 `libUE4.so`, and a cooked `.pak`/`.obb` payload either embedded in the APK or present in the staged output.
+- Uploads `darklab-android-development-apk` only after all checks pass.
+
+### Recovery integration
+- The compile stage and the combined UAT Cook+Package stage use the existing `ResumeStore`, `RecoveryOrchestrator`, and `ManualRecoveryGate`.
+- Each successful stage writes a SHA-256 output manifest. Restored manifests are checked against the actual output files before a completed stage can be skipped.
+- The logical recovery run key and SQLite state are preserved in `darklab-android-production-recovery-bundle`.
+- To continue after a repair, dispatch the same workflow and provide the previous run ID in `resume_run_id`. The workflow restores the state bundle; a completed compile stage can be skipped when its input fingerprint and output hashes still match.
+- The UAT Cook+Package operation is deliberately one opaque recovery unit. If it fails, that entire UAT operation is rerun after a new revision; this is not per-asset or mid-Cook resume.
+- Recognized transient network/service errors receive bounded retries. Unsupported compiler, UAT, permission, missing-input, or other failures enter the manual-repair gate. No general Unreal/C++ auto-fixer is claimed.
+- The Linux UE4Editor-Cmd host is rebuilt/probed on each continuation; it is not yet a reusable cross-run checkpoint.
+
+### Static review and boundaries
+- Existing `ue419-darklab-android-build.yml`, `ue419-darklab-android-cook-checkpoint.yml`, and `ue419-darklab-android-package-checkpoint.yml` were not modified.
+- `.pipeline/run-cook`, `main`, and PR #1 were not modified.
+- This is a new production candidate workflow. It has not been dispatched. No UBT, UAT, Cook, Gradle, Android build, or APK validation has been executed by this change.
+- The workflow requires the existing `UE_SOURCE_TOKEN` repository secret to access Epic's private Unreal Engine source.
+- The recovery bundle includes large native/cooked outputs and may consume substantial Actions artifact storage.
+- A successful workflow run and real-device installation/gameplay test are still required before declaring the APK production-ready.
