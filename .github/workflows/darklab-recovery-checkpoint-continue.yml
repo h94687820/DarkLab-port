@@ -31,7 +31,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: darklab-recovery-checkpoint
-          path: .darklab-recovery-checkpoint-demo
+          path: darklab-recovery-checkpoint-demo
           repository: ${{ github.repository }}
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -41,17 +41,17 @@ jobs:
           REPAIR_REVISION: ${{ inputs.repair_revision }}
         run: |
           set -euo pipefail
-          test -s .darklab-recovery-checkpoint-demo/state/resume.sqlite3
-          test -s .darklab-recovery-checkpoint-demo/pending.json
+          test -s darklab-recovery-checkpoint-demo/state/resume.sqlite3
+          test -s darklab-recovery-checkpoint-demo/pending.json
           python Tools/DarkLabResume/checkpoint_e2e.py continue \
-            --root .darklab-recovery-checkpoint-demo \
+            --root darklab-recovery-checkpoint-demo \
             --repair-revision "$REPAIR_REVISION"
       - name: Upload final verified checkpoint
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: darklab-recovery-final-checkpoint
-          path: .darklab-recovery-checkpoint-demo/
+          path: darklab-recovery-checkpoint-demo/
           if-no-files-found: error
           retention-days: 14
           compression-level: 6
