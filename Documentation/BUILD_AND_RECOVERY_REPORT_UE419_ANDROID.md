@@ -2963,3 +2963,53 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - آخر نسخة من المدير أصبحت commit `793b049dce70163f6975c5e906780fc8b1c4a55d`.
 - أُضيف رفض انتقال وحدة إلى failed ما لم تكن running فعلاً، ورفض sealing لاسم run غير مسجل، والتحقق من عدم وجود وحدتين تسجلان نفس مسار المخرج ببصمات مختلفة داخل manifest.
 - لم يتم تنفيذ أي اختبار للتحقق من هذه الحالات؛ التغييرات مراجعة ساكنة فقط.
+
+## 138. Cook checkpoint audit — 2026-12-25
+
+This was a read-only audit. No workflow, action, build, or test was started.
+
+### Current Cook workflow behavior
+
+The current workflow `.github/workflows/ue419-darklab-android-cook-checkpoint.yml` (blob `0ea54c79bf735a7ef0ed5467057ca808997b534d`) has these relevant properties:
+
+- The project is checked out from the fixed ref `fix/path-a-android-safety`; the exact checked-out commit is not currently written into a Cook manifest.
+- The Engine is cloned from `4.19.0-release`; the resolved Engine commit is printed in the log but is not recorded in a machine-verifiable checkpoint manifest.
+- The only restored artifact is `darklab-android-compile-checkpoint`.
+- The UAT invocation runs `BuildCookRun -cook -stage -pak -skipbuild -skippackage` with `-AdditionalCookerOptions=-nullrhi`.
+- No prior Cook artifact is downloaded and no `-iterate` option is passed.
+- The upload step is guarded by the existence of `Saved/StagedBuilds/**`, but it uploads both `Saved/StagedBuilds/` and `Saved/Cooked/` with `if: always()`. Therefore, mere presence of staged files is not a sufficient proof that the Cook completed successfully or that the checkpoint is reusable.
+- The upload currently has no manifest binding the cooked output to the project commit, Engine commit, Android target/configuration, UAT arguments, or relevant project settings.
+
+### Verified state of previous Cook attempts
+
+Read-only artifact listings showed:
+
+- Run `51765956545` has only `ue419-darklab-cook-checkpoint-diagnostics`; it has no `darklab-android-cooked-content-checkpoint` artifact.
+- Run `51756316209` likewise has only the diagnostics artifact; it has no Cook content checkpoint.
+- The known successful Android compile/Gradle run `51629940232` contains compile and Gradle checkpoints, but no Cook content checkpoint.
+
+Consequently, there is currently **no verified previous Cook artifact to restore**. The next Cook attempt cannot legitimately claim to resume from a prior Cook result. It must be treated as a first Cook unless a separately verified Cook artifact is later found.
+
+### Project inputs that must be bound into a Cook manifest
+
+The current Path A branch head is `b16dcb8c8fdb6f123a6c84e70f527342d366b215`. The checked project settings currently include:
+
+- `DarkLab.uproject`: EngineAssociation `4.19`.
+- `Config/DefaultGame.ini`: `bCookAll=False`, `bCookMapsOnly=False`, and maps `/Game/Maps/TestMap` and `/Game/Maps/MenuMap`.
+- `Config/DefaultEngine.ini`: Android package `com.darklab.port`, Min SDK 21, Target SDK 26, SDK API 26, NDK API 21, ARMv7 and ARM64 enabled, ES3.1 enabled, ES2/Vulkan disabled, and `bPackageDataInsideApk=True`.
+
+The manifest should also record the actual resolved Engine Git commit (not only the tag), UAT command/arguments, target platform, client configuration, relevant environment/toolchain identifiers, schema version, source/config fingerprints, originating run ID, completion status, and a per-file output inventory with SHA-256 and sizes.
+
+### Required safety and validity changes before enabling Cook reuse
+
+1. A candidate prior Cook artifact must be explicitly selected by a new optional input; blank means no prior Cook restore.
+2. Restore into the same relative project paths, then validate the manifest before enabling iterative reuse.
+3. Reject reuse unless the project commit, Engine commit, platform/configuration, UAT arguments, and relevant input fingerprints match the manifest's declared compatibility policy.
+4. Publish a reusable Cook checkpoint only after the UAT process exits successfully and the required staged payload is present and validated. A failed or interrupted Cook may publish diagnostics, but must not be labelled a reusable completed Cook checkpoint.
+5. Keep diagnostics and reusable payload artifacts separate. A diagnostic artifact must never be mistaken for a Cook checkpoint.
+6. Only consider `-iterate` after the exact UE 4.19 source implementation and required persisted Cook metadata have been verified. Iterative Cook can reduce repeated work; it is not evidence of arbitrary mid-asset continuation or an 82% resume guarantee.
+7. Do not split the two configured maps into independent Cook jobs until their asset dependencies and UAT map-selection behavior have been proven. A naive map split could omit shared dependencies or produce incomplete staged content.
+
+### Current conclusion
+
+The Cook checkpoint path is not yet resumable: no previous Cook payload artifact exists, and the current workflow has no restore/manifest/compatibility gate. The safe next preparation step is to design and review the manifest and artifact lifecycle first. No workflow changes or execution are authorized by this audit.
