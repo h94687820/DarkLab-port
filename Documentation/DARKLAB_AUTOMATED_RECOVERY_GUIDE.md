@@ -194,3 +194,19 @@ The synthetic cross-run artifact pattern is now available as a tested design can
 - whether the runner has enough time and disk for restore plus recovery.
 
 A single UAT invocation is still one opaque unit unless it is safely partitioned or UE 4.19 itself provides a proven continuation mechanism. The checkpoint must not claim it can resume halfway through an asset/package based only on elapsed percentage.
+
+
+### Automatic continuation trigger after a repair commit
+
+The E2E continuation workflow now supports two entry paths:
+
+- Manual: dispatch it and enter the prepare run ID.
+- Marker push: after making the repair on `ci/darklab-pipeline-audit`, add/update `.pipeline/manual-recovery-run` in the same commit. Its only content must be the numeric run ID printed by the prepare workflow. The push trigger reads that ID, downloads the checkpoint artifact from that exact run, and uses the pushed commit SHA as the repair revision.
+
+Example marker content (replace with the actual prepare run ID):
+
+```text
+12345678901
+```
+
+The continuation script checks that the artifact's recorded run ID matches the selected source workflow run before it imports any state. This marker mechanism is currently for the synthetic E2E workflow only; do not use it to resume the real Cook workflow until production artifacts and unit adapters are integrated.
