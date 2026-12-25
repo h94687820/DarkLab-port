@@ -10,7 +10,6 @@ import argparse
 import hashlib
 import json
 import os
-import random
 import re
 import subprocess
 import sys
@@ -226,7 +225,14 @@ class RecoveryOrchestrator:
         last_diagnosis = None
         for attempt in range(self.max_retries + 1):
             log_path = self.log_dir / f"{run_id}-{task}-{unit}-attempt-{attempt + 1}.log"
-            exit_code = self._run_command(argv, cwd.resolve(), env, log_path)
+            try:
+                exit_code = self._run_command(argv, cwd.resolve(), env, log_path)
+            except OSError as exc:
+                log_path.write_text(
+                    f"Unable to start command: {type(exc).__name__}: {exc}\\n",
+                    encoding="utf-8",
+                )
+                exit_code = 127
             if exit_code == 0:
                 self.store.checkpoint(run_id, task, unit, list(outputs))
                 return {"status": "complete", "attempts": attempt + 1}
@@ -239,7 +245,7 @@ class RecoveryOrchestrator:
             if diagnosis["repair"] != "bounded_retry":
                 break
             repair_key = digest_text(
-                f"{diagnosis['classification']}|{input_hash}|{' '.join(argv)}"
+                f"{diagnosis['classification']}|{input_hash}|{' '.join(argv)}|retry-{attempt + 1}"
             )
             if self._already_attempted(run_id, task, unit, repair_key):
                 break
@@ -250,7 +256,7 @@ class RecoveryOrchestrator:
             if attempt >= self.max_retries:
                 break
             delay = min(30.0, self.retry_base_seconds * (2 ** attempt))
-            time.sleep(delay + random.uniform(0, delay * 0.15))
+            time.sleep(delay)
 
         error = json.dumps(last_diagnosis or {"cause": "Command failed"}, sort_keys=True)
         self.store.fail(run_id, task, unit, error)
