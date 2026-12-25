@@ -1,0 +1,44 @@
+name: DarkLab recovery checkpoint E2E - prepare manual fallback
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: darklab-recovery-checkpoint-e2e
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/darklab-pipeline-audit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Create verified checkpoints and force unit 7 into manual fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          python Tools/DarkLabResume/checkpoint_e2e.py prepare \
+            --root .darklab-recovery-checkpoint-demo \
+            --run-id "e2e-$GITHUB_RUN_ID" \
+            --failed-revision "$GITHUB_SHA"
+      - name: Upload SQLite state, verified outputs, manifest and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-recovery-checkpoint
+          path: .darklab-recovery-checkpoint-demo/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 6
+      - name: Operator instructions
+        if: success()
+        run: |
+          echo "MANUAL_FALLBACK=Please repair manually"
+          echo "CHECKPOINT_ARTIFACT=darklab-recovery-checkpoint"
+          echo "SOURCE_RUN_ID=$GITHUB_RUN_ID"
+          echo "Launch continuation workflow with this run ID."
