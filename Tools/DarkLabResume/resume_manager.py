@@ -125,7 +125,7 @@ class ResumeStore:
     def begin(self, run_id: str, task: str, unit: str, ordinal: int,
               input_hash: str) -> bool:
         row = self.db.execute(
-            "SELECT input_hash,status,outputs_json FROM units WHERE run_id=? AND task=? AND unit=?",
+            "SELECT input_hash,status,outputs_json,verified_at FROM units WHERE run_id=? AND task=? AND unit=?",
             (run_id, task, unit),
         ).fetchone()
         if row and row["input_hash"] != input_hash:
@@ -238,7 +238,7 @@ class ResumeStore:
 
     def status(self, run_id: str) -> list[dict]:
         rows = self.db.execute(
-            """SELECT task,unit,ordinal,status,progress,resume_state,error,updated_at
+            """SELECT task,unit,ordinal,status,progress,resume_state,error,verified_at,updated_at
                FROM units WHERE run_id=? ORDER BY task,ordinal""", (run_id,)
         ).fetchall()
         return [dict(row) for row in rows]
