@@ -305,6 +305,8 @@ class ResumeStore:
         return checked, len(rows)
 
     def seal(self, run_id: str) -> dict:
+        if not self.db.execute("SELECT 1 FROM runs WHERE run_id=?", (run_id,)).fetchone():
+            raise RuntimeError(f"Unknown run: {run_id}")
         rows = self.db.execute(
             """SELECT run_id,task,unit,outputs_json,verified_at
                FROM units WHERE run_id=? AND status='complete'""",
@@ -335,6 +337,9 @@ class ResumeStore:
             (run_id,),
         ).fetchall():
             for item in json.loads(row["outputs_json"]):
+                previous = files.get(item["path"])
+                if previous and previous["sha256"] != item["sha256"]:
+                    raise RuntimeError(f"Conflicting checkpoints for output path: {item['path']}")
                 files[item["path"]] = item
         manifest = {
             "schema_version": SCHEMA_VERSION,
