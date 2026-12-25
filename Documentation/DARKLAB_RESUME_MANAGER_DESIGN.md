@@ -16,8 +16,8 @@ A percentage is informational only. A unit is resumable from inside its executio
 - SQLite uses WAL mode and FULL synchronous commits.
 - Each unit is keyed by run, task, and unit ID, with an ordinal and input fingerprint.
 - Outputs are fingerprinted in place with SHA-256; the workflow artifact must upload those exact output paths together with the state database and manifest.
-- A unit is marked complete only after all declared outputs exist and their hashes have been recorded.
-- A completed unit with a different input fingerprint is rejected rather than reused.
+- A unit is marked complete only after all declared outputs exist and their hashes have been recorded. Empty output lists are rejected. Imported units receive a verification timestamp only after their SHA-256 hashes match.
+- A completed unit with a different input fingerprint is rejected rather than reused. A completed unit cannot be skipped after import until its outputs have been verified; subsequent begin calls use the verification timestamp and size checks to avoid repeatedly hashing the same large files.
 - A completed unit is reported as `skip_completed`; it must not be executed again.
 - The verify-import command checks already-downloaded output files in place; it does not make a second copy. This avoids doubling disk I/O during artifact import.
 - `seal` checkpoints SQLite WAL and writes a compact manifest for artifact inventory.
@@ -37,7 +37,7 @@ python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook b
   --input-hash <unit-input-sha256>
 ```
 
-The `begin` result is either `run` or `skip_completed`. A workflow adapter must honor that result.
+The `begin` result is either `run` or `skip_completed`. A workflow adapter must honor that result. Use the `unit` command to retrieve a stored continuation token/state for an interrupted unit.
 
 After a tool-supported checkpoint or a completed unit, the workflow uploads the listed output paths together with the stage state directory:
 
@@ -55,7 +55,7 @@ For a process that provides a genuine resume token, the adapter can persist its 
 Download the matching stage artifact directly into the workspace first, then ask the manager to verify it. Restore only the state database for the stage that needs it:
 
 ```bash
-python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook restore \
+python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook verify-import \
   --run-id darklab-path-a --task cook
 ```
 
@@ -67,12 +67,12 @@ The production workflow should not download one 12+ GB combined checkpoint for e
 2. Download only the artifact(s) required by the current stage.
 3. Remove the current unnecessary Gradle checkpoint download from the Cook-only workflow; Gradle state belongs in the package stage.
 4. Use the sealed manifest to inventory files and avoid downloading unrelated task artifacts.
-5. Use no/low compression for already-compressed or binary Unreal outputs; benchmark before changing compression.
-6. Use reflink restore when the runner filesystem supports it; otherwise use normal copy. Do not hard-link mutable build outputs to the checkpoint store.
+5. Use no/low compression for already-compressed or binary Unreal outputs; the current relevant workflows already use compression level 0, so do not change it without benchmark evidence.
+6. Avoid a second copy after artifact extraction: verify files in their final workspace locations.
 7. Keep large outputs split by stable stage/unit boundaries so a new run can fetch only missing artifact shards.
 8. Preserve artifact SHA-256 metadata and verify restored files before they are reused.
 
-The current Android compile artifact is about 10.04 GB and the Gradle artifact about 2.39 GB. The Android output inventory shows two very large shared libraries (about 0.94 GB ARM64 and 0.91 GB ARMv7). These figures show why selective artifacts are necessary; they do not yet prove which intermediate directories can safely be omitted. Do not strip symbols or discard Intermediate outputs until their consumers are identified and validated.
+The current Android compile artifact is about 10.04 GB and the Gradle artifact about 2.39 GB. The Cook checkpoint workflow has been statically adjusted not to download the Gradle artifact, avoiding an unnecessary ~2.39 GB transfer in that stage. The Android output inventory shows two very large shared libraries (about 0.94 GB ARM64 and 0.91 GB ARMv7). These figures show why selective artifacts are necessary; they do not yet prove which intermediate directories can safely be omitted. Do not strip symbols or discard Intermediate outputs until their consumers are identified and validated.
 
 ## Unreal-specific resume limits
 
