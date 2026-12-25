@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           python Tools/DarkLabResume/checkpoint_e2e.py auto \
-            --root "$RUNNER_TEMP/darklab-auto-recovery-e2e"
+            --root "$RUNNER_TEMP/darklab-auto-recovery-e2e" 2>&1 | tee -a "$RUNNER_TEMP/darklab-recovery-auto-repair-tests.log"
 
       - name: Upload validation log
         if: always()
