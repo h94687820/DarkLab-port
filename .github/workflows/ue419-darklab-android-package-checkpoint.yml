@@ -1,17 +1,13 @@
 name: UE 4.19 DarkLab Android package from checkpoint
 
 on:
-  push:
-    branches:
-      - ci/free-runner-preflight
-    paths:
-      - ".github/workflows/ue419-darklab-android-package-checkpoint.yml"
+  # Manual launch only until the Cook payload handoff is verified.
   workflow_dispatch:
     inputs:
       checkpoint_run_id:
         description: "Run ID of an Android build that uploaded darklab-android-compile-checkpoint and darklab-android-gradle-checkpoint"
         required: false
-        default: "51624485354"
+        default: "51629940232"
         type: string
 
 permissions:
@@ -29,7 +25,7 @@ jobs:
           name: darklab-android-gradle-checkpoint
           path: Intermediate/Android/APK/gradle
           repository: ${{ github.repository }}
-          run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51624485354' }}
+          run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51629940232' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Restore complete Android compile checkpoint
@@ -38,7 +34,7 @@ jobs:
           name: darklab-android-compile-checkpoint
           path: .
           repository: ${{ github.repository }}
-          run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51624485354' }}
+          run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51629940232' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify checkpoint contents
@@ -162,7 +158,9 @@ jobs:
           fi
           echo "=== APK search across complete workspace ==="
           find "$GITHUB_WORKSPACE" -type f \( -iname '*.apk' -o -iname '*.aab' \) -printf '%p %s bytes\\n' | sort || true
-          APK="$(find "$GITHUB_WORKSPACE" -type f -iname '*.apk' -print -quit)"
+          APK_OUTPUTS="$GRADLE_ROOT/app/build/outputs"
+          test -d "$APK_OUTPUTS"
+          APK="$(find "$APK_OUTPUTS" -type f -iname '*.apk' -print | sort | tail -1)"
           if [ -z "$APK" ]; then
             echo "No APK found in workspace. Inspecting Gradle package task output metadata:"
             find "$GRADLE_ROOT/app/build" -maxdepth 7 -type f -printf '%p %s bytes\\n' | sort | tail -200 || true
@@ -176,7 +174,10 @@ jobs:
           "$ANDROID_HOME/build-tools/26.0.2/aapt" dump badging "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" | tee "$RUNNER_TEMP/apk-badging.txt"
           grep -Fq "package: name='com.darklab.port'" "$RUNNER_TEMP/apk-badging.txt"
           "$ANDROID_HOME/build-tools/26.0.2/zipalign" -c 4 "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk"
-          unzip -l "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" | grep -E 'lib/(armeabi-v7a|arm64-v8a)/libUE4.so'
+          APK_LIST="$RUNNER_TEMP/apk-contents.txt"
+          unzip -l "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" > "$APK_LIST"
+          grep -Fq 'lib/armeabi-v7a/libUE4.so' "$APK_LIST"
+          grep -Fq 'lib/arm64-v8a/libUE4.so' "$APK_LIST"
           echo "RESULT=DARKLAB_ANDROID_APK_ASSEMBLED_FROM_CHECKPOINT"
 
       - name: Upload APK built from checkpoint
