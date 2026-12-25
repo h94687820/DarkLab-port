@@ -3098,3 +3098,11 @@ The workflows and scripts are committed but have not been dispatched. No Actions
 
 ### Production workflow status
 The existing six-hour UE4.19 Cook workflow and Android package workflow remain unchanged. The new two-run checkpoint scenario is a synthetic proof harness, not yet a production Cook adapter. Production wiring still requires careful source-run/commit/toolchain fingerprints, artifact provenance verification, UAT wrapper integration, and proof of safe Cook output reuse. No Cook, UBT, Gradle, or Android build was run.
+
+
+### Automatic manual-repair detection in the synthetic harness
+- The continuation workflow supports a push trigger on `.pipeline/manual-recovery-run` in `ci/darklab-pipeline-audit`.
+- The marker file contains the numeric source prepare-run ID. The workflow downloads the named checkpoint artifact from that exact run.
+- The continuation script checks the artifact's embedded `e2e-<run_id>` against the selected source run ID before using it.
+- The pushed commit SHA is passed as the repair revision. The manual continuation path remains available through `workflow_dispatch`.
+- This auto-trigger is deliberately scoped to the synthetic E2E harness and is not yet connected to the production Cook/Package workflows.
