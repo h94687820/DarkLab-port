@@ -2750,3 +2750,16 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Workflow correction commit: `18e85a881c09eb4923d22f47bb1a97879dea95b8`. The editor-output inspection and the Cook prerequisite now point to the nested `Engine/Engine/Binaries/Linux` directory.
 - Next step: verify the discovered executable and run its version check, then proceed to Cook/Stage. Keep the Android compile checkpoint unchanged; do not repeat Android C++ compilation.
 - No changes to `master`, no PR #1 merge, and no Path B work.
+
+
+
+## 131. Preventive audit of the active Cook workflow — preliminary static review (2026-12-25)
+
+- Audited the complete current workflow `.github/workflows/ue419-darklab-android-cook-checkpoint.yml` against the previous run logs and the verified toolchain/checkpoint results.
+- Confirmed the previous run 51746591091 failure was a wrong editor output directory: the Unreal source checkout is `$RUNNER_TEMP/ue419/Engine`, and its engine binary directory is nested at `$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux`.
+- Corrected both the editor executable discovery path and the Cook prerequisite path in commit `18e85a881c09eb4923d22f47bb1a97879dea95b8`. This change triggered run 51756316209.
+- Static review confirms the current action checks LFS payload presence, verifies the official NDK r12b archive checksum, downloads the official Epic 4.19 release dependency manifest, checks GitDependencies for zero missing paths, verifies the RunUAT tracked blob SHA-256, pins the Clang 5.0 archive SHA-256, installs Android API 26 / Build Tools 26.0.2, restores the two previously validated Android checkpoints, validates required Gradle and native library files, and checks the host editor executable before invoking UAT.
+- The action deliberately skips Android target compilation and APK packaging during Cook; it requests Cook/Stage/Pak only, then requires at least one non-empty PAK or OBB greater than 1 MiB and records SHA-256 hashes.
+- Known resilience gap found in this review: the workflow currently uploads host-editor diagnostics but does not yet persist the Linux editor executable as its own reusable checkpoint. If Cook fails after the host build, a later runner may need to rebuild the host editor. This should be addressed after the active run completes to avoid triggering a competing full dependency restore while it is running.
+- The active run 51756316209 is still in the dependency/toolchain restoration step at the time of this audit. Its later checkpoint, editor, UAT, Cook, and artifact-upload steps have not run yet; therefore those stages cannot be certified as passing or error-free from static inspection alone.
+- No additional unverified changes were made to Android build settings, project content, or UAT Cook arguments during this preliminary review. The audit will continue against the live run results before any further workflow edits.
