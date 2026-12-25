@@ -122,18 +122,33 @@ class ResumeStore:
             )
 
     def begin(self, run_id: str, task: str, unit: str, ordinal: int,
-              input_hash: str) -> None:
-        self.db.execute(
-            """INSERT INTO units
-               (run_id,task,unit,ordinal,input_hash,status,updated_at)
-               VALUES(?,?,?,?,?,'running',?)
-               ON CONFLICT(run_id,task,unit) DO UPDATE SET
-               ordinal=excluded.ordinal,input_hash=excluded.input_hash,
-               status='running',error=NULL,updated_at=excluded.updated_at
-               WHERE units.input_hash=excluded.input_hash""",
-            (run_id, task, unit, ordinal, input_hash, time.time()),
-        )
-        self.db.commit()
+              input_hash: str) -> bool:
+        row = self.db.execute(
+            "SELECT input_hash,status,outputs_json FROM units WHERE run_id=? AND task=? AND unit=?",
+            (run_id, task, unit),
+        ).fetchone()
+        if row and row["input_hash"] != input_hash:
+            raise RuntimeError("Unit inputs changed; refusing to reuse its checkpoint")
+        if row and row["status"] == "complete":
+            for item in json.loads(row["outputs_json"]):
+                obj = (self.state_dir / item["object"]).resolve()
+                if not obj.is_relative_to(self.state_dir):
+                    raise RuntimeError("Unsafe checkpoint object path")
+                digest, size = sha256_file(obj)
+                if digest != item["sha256"] or size != item["size"]:
+                    raise RuntimeError("Completed unit has a corrupt checkpoint")
+            return False
+        with self.db:
+            self.db.execute(
+                """INSERT INTO units
+                   (run_id,task,unit,ordinal,input_hash,status,updated_at)
+                   VALUES(?,?,?,?,?,'running',?)
+                   ON CONFLICT(run_id,task,unit) DO UPDATE SET
+                   ordinal=excluded.ordinal,status='running',error=NULL,
+                   updated_at=excluded.updated_at""",
+                (run_id, task, unit, ordinal, input_hash, time.time()),
+            )
+        return True
 
     def progress(self, run_id: str, task: str, unit: str, percent: float,
                  resume_state: str | None) -> None:
@@ -262,11 +277,40 @@ class ResumeStore:
         for row in rows:
             for item in json.loads(row["outputs_json"]):
                 path = (self.state_dir / item["object"]).resolve()
+                if not path.is_relative_to(self.state_dir):
+                    raise RuntimeError("Unsafe checkpoint object path")
                 digest, size = sha256_file(path)
                 if digest != item["sha256"] or size != item["size"]:
                     raise RuntimeError(f"Invalid checkpoint object: {path}")
                 checked += 1
         return checked, len(rows)
+
+    def seal(self, run_id: str) -> dict:
+        self.db.commit()
+        self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        units = self.status(run_id)
+        objects = {}
+        for row in self.db.execute(
+            "SELECT outputs_json FROM units WHERE run_id=? AND status='complete'",
+            (run_id,),
+        ).fetchall():
+            for item in json.loads(row["outputs_json"]):
+                objects[item["sha256"]] = {
+                    "object": item["object"],
+                    "size": item["size"],
+                }
+        manifest = {
+            "schema_version": SCHEMA_VERSION,
+            "run_id": run_id,
+            "created_at": time.time(),
+            "completed_units": sum(1 for unit in units if unit["status"] == "complete"),
+            "units": units,
+            "objects": list(objects.values()),
+            "object_count": len(objects),
+            "total_object_bytes": sum(item["size"] for item in objects.values()),
+        }
+        atomic_json(self.state_dir / "manifest.json", manifest)
+        return manifest
 
 
 def main() -> int:
@@ -315,13 +359,17 @@ def main() -> int:
     verify = sub.add_parser("verify")
     verify.add_argument("--run-id", required=True)
 
+    seal = sub.add_parser("seal")
+    seal.add_argument("--run-id", required=True)
+
     args = parser.parse_args()
     store = ResumeStore(args.state_dir, args.workspace)
     try:
         if args.command == "init":
             store.register_run(args.run_id, args.fingerprint)
         elif args.command == "begin":
-            store.begin(args.run_id, args.task, args.unit, args.ordinal, args.input_hash)
+            should_run = store.begin(args.run_id, args.task, args.unit, args.ordinal, args.input_hash)
+            print(json.dumps({"action": "run" if should_run else "skip_completed"}))
         elif args.command == "progress":
             store.progress(args.run_id, args.task, args.unit, args.percent, args.resume_state)
         elif args.command == "checkpoint":
@@ -335,6 +383,14 @@ def main() -> int:
         elif args.command == "verify":
             checked, units = store.verify(args.run_id)
             print(json.dumps({"verified_objects": checked, "completed_units": units}))
+        elif args.command == "seal":
+            manifest = store.seal(args.run_id)
+            print(json.dumps({
+                "manifest": str(store.state_dir / "manifest.json"),
+                "completed_units": manifest["completed_units"],
+                "object_count": manifest["object_count"],
+                "total_object_bytes": manifest["total_object_bytes"],
+            }))
         return 0
     finally:
         store.db.close()
