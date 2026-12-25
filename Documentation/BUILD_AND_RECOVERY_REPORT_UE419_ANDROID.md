@@ -2723,3 +2723,16 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Corrected workflow commit: `fcd897a7d6b84a86612f4bc4e94f0fdf4bed28c9`.
 - The resolver now uses Bash `mapfile` to collect candidate paths as array entries, requires exactly one candidate, and strips the exact `/Build/BatchFiles/RunUAT.sh` suffix using a guarded case statement. This avoids printf newline escaping and rejects unexpected paths.
 - Next step: validate the newly triggered Cook workflow through UE root validation, then build only the Linux UE4Editor-Cmd host if needed and proceed to Cook/Stage.
+
+## 129. Cook checkpoint run 51662235894 — Linux editor build succeeded; executable-name check failed
+
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51662235894
+- Project checkout and all 395 LFS assets passed.
+- UE source/dependency restoration, Android SDK/NDK/JDK setup, and both Android compile/Gradle checkpoint restorations passed.
+- Restored Android native libraries and Gradle project validation passed.
+- The Linux `UE4Editor` host target build completed successfully: exit code 0, all 1,390 build actions completed, total build time 3,197.24 seconds.
+- The workflow then failed at a strict executable-path assertion expecting `Engine/Binaries/Linux/UE4Editor-Cmd`. The build command was `Build.sh UE4Editor Linux Development`; it may emit the editor binary as `UE4Editor`, so the workflow did not yet verify/discover the actual output. Cook/Stage was skipped and no PAK/OBB was generated.
+- No Android C++ compile was repeated; the saved checkpoint remained the source of the Android shared libraries.
+- Workflow correction commit: `6d5a4c79f21e6b8fde97551a4c221139a8459153`.
+- The editor step now accepts either `UE4Editor-Cmd` or `UE4Editor`, prints executable outputs, creates a temporary `UE4Editor-Cmd` symlink when only `UE4Editor` exists, and runs `-version` before declaring the host editor ready.
+- Next step: validate editor executable resolution, then proceed to UAT Cook/Stage. The next run may rebuild UE4Editor if the runner is fresh; the current workflow does not yet persist the Linux host editor binary as a checkpoint.
