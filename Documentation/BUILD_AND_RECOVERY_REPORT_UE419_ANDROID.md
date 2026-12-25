@@ -3121,7 +3121,7 @@ The existing six-hour UE4.19 Cook workflow and Android package workflow remain u
 - Compiles the Android target through the recovery-aware stage runner.
 - Builds and probes the Linux `UE4Editor-Cmd` host needed by UAT.
 - Runs one complete UAT `BuildCookRun` operation with Cook, Stage, Pak, and Package enabled. Unlike the existing checkpoint Cook workflow, this candidate does not pass `-skippackage`.
-- Locates and validates the resulting Development APK: package ID `com.darklab.port`, ZIP alignment, ARMv7 and ARM64 `libUE4.so`, and a cooked `.pak`/`.obb` payload either embedded in the APK or present in the staged output.
+- Locates and validates the resulting Development APK: package ID `com.darklab.port`, ZIP alignment, ARMv7 and ARM64 `libUE4.so`, and at least 1 MiB of cooked `.pak`/`.obb` data embedded inside the APK (the project is configured for data-inside-APK packaging).
 - Uploads `darklab-android-development-apk` only after all checks pass.
 
 ### Recovery integration
