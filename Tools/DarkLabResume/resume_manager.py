@@ -58,8 +58,6 @@ class ResumeStore:
     def __init__(self, state_dir: Path, workspace: Path):
         self.state_dir = state_dir.resolve()
         self.workspace = workspace.resolve()
-        self.objects = self.state_dir / "objects" / "sha256"
-        self.objects.mkdir(parents=True, exist_ok=True)
         self.db_path = self.state_dir / "resume.sqlite3"
         self.db = sqlite3.connect(self.db_path, timeout=60)
         self.db.row_factory = sqlite3.Row
@@ -131,11 +129,11 @@ class ResumeStore:
             raise RuntimeError("Unit inputs changed; refusing to reuse its checkpoint")
         if row and row["status"] == "complete":
             for item in json.loads(row["outputs_json"]):
-                obj = (self.state_dir / item["object"]).resolve()
-                if not obj.is_relative_to(self.state_dir) or not obj.is_file():
-                    raise RuntimeError("Completed unit checkpoint object is missing or unsafe")
-                if obj.stat().st_size != item["size"]:
-                    raise RuntimeError("Completed unit checkpoint object has the wrong size")
+                output = (self.workspace / item["path"]).resolve()
+                if not output.is_relative_to(self.workspace) or not output.is_file():
+                    raise RuntimeError("Completed unit output is missing or unsafe")
+                if output.stat().st_size != item["size"]:
+                    raise RuntimeError("Completed unit output has the wrong size")
             return False
         with self.db:
             self.db.execute(
@@ -162,29 +160,13 @@ class ResumeStore:
             if cursor.rowcount != 1:
                 raise RuntimeError("Unit is not registered as running")
 
-    def _store_object(self, source: Path) -> dict:
+    def _describe_output(self, source: Path) -> dict:
         digest, size = sha256_file(source)
-        destination = self.objects / digest[:2] / digest
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.exists():
-            existing_hash, existing_size = sha256_file(destination)
-            if existing_hash != digest or existing_size != size:
-                raise RuntimeError("Content-addressed object is corrupt")
-        else:
-            fd, temporary = tempfile.mkstemp(prefix=".incoming-", dir=str(destination.parent))
-            try:
-                with source.open("rb") as src, os.fdopen(fd, "wb") as dst:
-                    shutil.copyfileobj(src, dst, CHUNK_SIZE)
-                    dst.flush()
-                    os.fsync(dst.fileno())
-                copied_hash, copied_size = sha256_file(Path(temporary))
-                if copied_hash != digest or copied_size != size:
-                    raise RuntimeError("Source changed while checkpointing")
-                os.replace(temporary, destination)
-            finally:
-                if os.path.exists(temporary):
-                    os.unlink(temporary)
-        return {"sha256": digest, "size": size, "object": str(destination.relative_to(self.state_dir))}
+        return {
+            "sha256": digest,
+            "size": size,
+            "path": str(source.relative_to(self.workspace)),
+        }
 
     def checkpoint(self, run_id: str, task: str, unit: str,
                    output_paths: list[str]) -> None:
@@ -193,9 +175,7 @@ class ResumeStore:
             source = (self.workspace / relative).resolve()
             if not source.is_relative_to(self.workspace) or not source.is_file():
                 raise RuntimeError(f"Output missing or outside workspace: {relative}")
-            record = self._store_object(source)
-            record["path"] = str(source.relative_to(self.workspace))
-            records.append(record)
+            records.append(self._describe_output(source))
         with self.db:
             cursor = self.db.execute(
                 """UPDATE units SET status='complete',progress=100,
@@ -206,29 +186,6 @@ class ResumeStore:
             if cursor.rowcount != 1:
                 raise RuntimeError("Cannot checkpoint an unknown unit")
 
-    @staticmethod
-    def _fast_copy(source: Path, destination: Path) -> None:
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        fd, temporary = tempfile.mkstemp(prefix=".restore-", dir=str(destination.parent))
-        os.close(fd)
-        try:
-            copied = False
-            try:
-                import fcntl
-                with source.open("rb") as src, open(temporary, "r+b") as dst:
-                    fcntl.ioctl(dst.fileno(), FICLONE, src.fileno())
-                    dst.flush()
-                    os.fsync(dst.fileno())
-                copied = True
-            except (ImportError, OSError):
-                shutil.copy2(source, temporary)
-                copied = True
-            if copied:
-                os.replace(temporary, destination)
-        finally:
-            if os.path.exists(temporary):
-                os.unlink(temporary)
-
     def restore(self, run_id: str, task: str | None = None) -> int:
         query = "SELECT * FROM units WHERE run_id=? AND status='complete'"
         params: list[object] = [run_id]
@@ -237,20 +194,17 @@ class ResumeStore:
             params.append(task)
         query += " ORDER BY task,ordinal"
         rows = self.db.execute(query, params).fetchall()
-        restored = 0
+        verified = 0
         for row in rows:
-            outputs = json.loads(row["outputs_json"])
-            for item in outputs:
-                source = (self.state_dir / item["object"]).resolve()
-                target = (self.workspace / item["path"]).resolve()
-                if not source.is_relative_to(self.state_dir) or not target.is_relative_to(self.workspace):
-                    raise RuntimeError("Unsafe checkpoint path")
-                digest, size = sha256_file(source)
+            for item in json.loads(row["outputs_json"]):
+                output = (self.workspace / item["path"]).resolve()
+                if not output.is_relative_to(self.workspace) or not output.is_file():
+                    raise RuntimeError(f"Restored checkpoint output is missing: {item['path']}")
+                digest, size = sha256_file(output)
                 if digest != item["sha256"] or size != item["size"]:
-                    raise RuntimeError(f"Checkpoint object failed verification: {item['object']}")
-                self._fast_copy(source, target)
-                restored += 1
-        return restored
+                    raise RuntimeError(f"Restored checkpoint output failed verification: {item['path']}")
+                verified += 1
+        return verified
 
     def fail(self, run_id: str, task: str, unit: str, error: str) -> None:
         with self.db:
@@ -275,12 +229,12 @@ class ResumeStore:
         checked = 0
         for row in rows:
             for item in json.loads(row["outputs_json"]):
-                path = (self.state_dir / item["object"]).resolve()
-                if not path.is_relative_to(self.state_dir):
-                    raise RuntimeError("Unsafe checkpoint object path")
+                path = (self.workspace / item["path"]).resolve()
+                if not path.is_relative_to(self.workspace) or not path.is_file():
+                    raise RuntimeError(f"Missing checkpoint output: {item['path']}")
                 digest, size = sha256_file(path)
                 if digest != item["sha256"] or size != item["size"]:
-                    raise RuntimeError(f"Invalid checkpoint object: {path}")
+                    raise RuntimeError(f"Invalid checkpoint output: {path}")
                 checked += 1
         return checked, len(rows)
 
@@ -288,26 +242,22 @@ class ResumeStore:
         self.db.commit()
         self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         units = self.status(run_id)
-        objects = {}
+        files = {}
         for row in self.db.execute(
             "SELECT outputs_json FROM units WHERE run_id=? AND status='complete'",
             (run_id,),
         ).fetchall():
             for item in json.loads(row["outputs_json"]):
-                objects[item["sha256"]] = {
-                    "sha256": item["sha256"],
-                    "object": item["object"],
-                    "size": item["size"],
-                }
+                files[item["path"]] = item
         manifest = {
             "schema_version": SCHEMA_VERSION,
             "run_id": run_id,
             "created_at": time.time(),
             "completed_units": sum(1 for unit in units if unit["status"] == "complete"),
             "units": units,
-            "objects": list(objects.values()),
-            "object_count": len(objects),
-            "total_object_bytes": sum(item["size"] for item in objects.values()),
+            "files": list(files.values()),
+            "file_count": len(files),
+            "total_file_bytes": sum(item["size"] for item in files.values()),
         }
         atomic_json(self.state_dir / "manifest.json", manifest)
         return manifest
@@ -388,8 +338,8 @@ def main() -> int:
             print(json.dumps({
                 "manifest": str(store.state_dir / "manifest.json"),
                 "completed_units": manifest["completed_units"],
-                "object_count": manifest["object_count"],
-                "total_object_bytes": manifest["total_object_bytes"],
+                "file_count": manifest["file_count"],
+                "total_file_bytes": manifest["total_file_bytes"],
             }))
         return 0
     finally:
