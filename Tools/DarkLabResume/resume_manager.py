@@ -185,7 +185,7 @@ class ResumeStore:
             if cursor.rowcount != 1:
                 raise RuntimeError("Cannot checkpoint an unknown unit")
 
-    def restore(self, run_id: str, task: str | None = None) -> int:
+    def verify_import(self, run_id: str, task: str | None = None) -> int:
         query = "SELECT * FROM units WHERE run_id=? AND status='complete'"
         params: list[object] = [run_id]
         if task:
@@ -292,9 +292,9 @@ def main() -> int:
     checkpoint.add_argument("--unit", required=True)
     checkpoint.add_argument("--output", action="append", required=True)
 
-    restore = sub.add_parser("restore")
-    restore.add_argument("--run-id", required=True)
-    restore.add_argument("--task")
+    verify_import = sub.add_parser("verify-import")
+    verify_import.add_argument("--run-id", required=True)
+    verify_import.add_argument("--task")
 
     fail = sub.add_parser("fail")
     fail.add_argument("--run-id", required=True)
@@ -323,8 +323,8 @@ def main() -> int:
             store.progress(args.run_id, args.task, args.unit, args.percent, args.resume_state)
         elif args.command == "checkpoint":
             store.checkpoint(args.run_id, args.task, args.unit, args.output)
-        elif args.command == "restore":
-            print(json.dumps({"restored_files": store.restore(args.run_id, args.task)}))
+        elif args.command == "verify-import":
+            print(json.dumps({"verified_files": store.verify_import(args.run_id, args.task)}))
         elif args.command == "fail":
             store.fail(args.run_id, args.task, args.unit, args.error)
         elif args.command == "status":
