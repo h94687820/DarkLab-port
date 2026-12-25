@@ -178,6 +178,11 @@ class RecoveryOrchestrator:
                 size += len(block)
         return h.hexdigest(), size
 
+    @staticmethod
+    def _safe_component(value: str) -> str:
+        cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("._")
+        return (cleaned[:72] or "unit")
+
     def _run_command(self, argv: Sequence[str], cwd: Path, env: dict | None,
                      log_path: Path) -> int:
         if not argv or any(not isinstance(arg, str) for arg in argv):
@@ -224,7 +229,8 @@ class RecoveryOrchestrator:
 
         last_diagnosis = None
         for attempt in range(self.max_retries + 1):
-            log_path = self.log_dir / f"{run_id}-{task}-{unit}-attempt-{attempt + 1}.log"
+            log_name = "-".join(self._safe_component(value) for value in (run_id, task, unit))
+            log_path = self.log_dir / f"{log_name}-attempt-{attempt + 1}.log"
             try:
                 exit_code = self._run_command(argv, cwd.resolve(), env, log_path)
             except OSError as exc:
@@ -234,7 +240,25 @@ class RecoveryOrchestrator:
                 )
                 exit_code = 127
             if exit_code == 0:
-                self.store.checkpoint(run_id, task, unit, list(outputs))
+                try:
+                    self.store.checkpoint(run_id, task, unit, list(outputs))
+                except Exception as exc:
+                    log_path.write_text(
+                        f"Command exited successfully but checkpoint validation failed: "
+                        f"{type(exc).__name__}: {exc}\\n",
+                        encoding="utf-8",
+                    )
+                    diagnosis = {
+                        "classification": "checkpoint-validation",
+                        "cause": "Command succeeded but its declared outputs could not be checkpointed",
+                        "repair": "diagnose_only",
+                        "confidence": 1.0,
+                        "evidence": [str(exc)],
+                        "exit_code": 0,
+                    }
+                    self._record(run_id, task, unit, attempt + 1, 0, diagnosis, log_path)
+                    last_diagnosis = diagnosis
+                    break
                 return {"status": "complete", "attempts": attempt + 1}
 
             log_text = log_path.read_text(encoding="utf-8", errors="replace")
