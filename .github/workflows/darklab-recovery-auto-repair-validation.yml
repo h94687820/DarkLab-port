@@ -1,0 +1,54 @@
+name: DarkLab recovery auto-repair validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: darklab-recovery-auto-repair-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate automatic repair, resume and manual fallback
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: ci/darklab-pipeline-audit
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Compile recovery modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile \
+            Tools/DarkLabResume/resume_manager.py \
+            Tools/DarkLabResume/recovery_engine.py \
+            Tools/DarkLabResume/manual_fallback.py \
+            Tools/DarkLabResume/test_recovery_engine.py
+
+      - name: Run recovery integration tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover \
+            -s Tools/DarkLabResume \
+            -p 'test_*.py' -v 2>&1 | tee "$RUNNER_TEMP/darklab-recovery-auto-repair-tests.log"
+
+      - name: Upload validation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-recovery-auto-repair-validation-report
+          path: \${{ runner.temp }}/darklab-recovery-auto-repair-tests.log
+          if-no-files-found: warn
+          retention-days: 7
