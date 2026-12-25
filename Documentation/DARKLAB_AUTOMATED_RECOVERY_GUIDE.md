@@ -248,4 +248,4 @@ The adapter is `Tools/DarkLabResume/ue419_stage_runner.py`. It fingerprints the 
 
 The Cook+Package UAT call remains a single opaque unit. The workflow does not claim per-asset Cook continuation or arbitrary mid-Cook recovery. A failed UAT unit is rerun as a whole after a new revision. The Linux UE4Editor-Cmd host is rebuilt on continuation; it is not yet checkpointed across runs.
 
-The APK is published only after checking the package ID, ZIP alignment, ARMv7/ARM64 native libraries, and presence of cooked PAK/OBB content. This workflow is authored but must not be described as passing until manually dispatched and its logs and artifact are inspected. A real-device install and gameplay test remain necessary.
+The APK is published only after checking the package ID, ZIP alignment, ARMv7/ARM64 native libraries, and at least 1 MiB of cooked PAK/OBB data embedded inside the APK, so the published APK is self-contained. This workflow is authored but must not be described as passing until manually dispatched and its logs and artifact are inspected. A real-device install and gameplay test remain necessary.
