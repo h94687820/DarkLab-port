@@ -3127,8 +3127,8 @@ The existing six-hour UE4.19 Cook workflow and Android package workflow remain u
 ### Recovery integration
 - The compile stage and the combined UAT Cook+Package stage use the existing `ResumeStore`, `RecoveryOrchestrator`, and `ManualRecoveryGate`.
 - Each successful stage writes a SHA-256 output manifest. Restored manifests are checked against the actual output files before a completed stage can be skipped.
-- The logical recovery run key and SQLite state are preserved in `darklab-android-production-recovery-bundle`.
-- To continue after a repair, dispatch the same workflow and provide the previous run ID in `resume_run_id`. The workflow restores the state bundle; a completed compile stage can be skipped when its input fingerprint and output hashes still match.
+- The logical recovery run key and SQLite state are preserved in `darklab-android-production-recovery-state`; native binaries, the generated Gradle project, and completed staged payload are split into separate artifacts to avoid one oversized bundle.
+- To continue after a repair, dispatch the same workflow and provide the previous run ID in `resume_run_id`. The workflow restores the recovery-state, native-binary, Gradle-project, and staged-payload artifacts; a completed compile stage can be skipped when its input fingerprint and output hashes still match.
 - The UAT Cook+Package operation is deliberately one opaque recovery unit. If it fails, that entire UAT operation is rerun after a new revision; this is not per-asset or mid-Cook resume.
 - Recognized transient network/service errors receive bounded retries. Unsupported compiler, UAT, permission, missing-input, or other failures enter the manual-repair gate. No general Unreal/C++ auto-fixer is claimed.
 - The Linux UE4Editor-Cmd host is rebuilt/probed on each continuation; it is not yet a reusable cross-run checkpoint.
