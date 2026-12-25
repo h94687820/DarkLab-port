@@ -1,0 +1,57 @@
+name: DarkLab recovery checkpoint E2E - continue after repair
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run ID of prepare workflow containing darklab-recovery-checkpoint"
+        required: true
+        type: string
+      repair_revision:
+        description: "New repair commit/revision identifier"
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: darklab-recovery-checkpoint-e2e
+  cancel-in-progress: false
+jobs:
+  continue:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/darklab-pipeline-audit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore prior run checkpoint artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: darklab-recovery-checkpoint
+          path: .darklab-recovery-checkpoint-demo
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify restored checkpoint and continue from unit 7
+        shell: bash
+        env:
+          REPAIR_REVISION: ${{ inputs.repair_revision }}
+        run: |
+          set -euo pipefail
+          test -s .darklab-recovery-checkpoint-demo/state/resume.sqlite3
+          test -s .darklab-recovery-checkpoint-demo/pending.json
+          python Tools/DarkLabResume/checkpoint_e2e.py continue \
+            --root .darklab-recovery-checkpoint-demo \
+            --repair-revision "$REPAIR_REVISION"
+      - name: Upload final verified checkpoint
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-recovery-final-checkpoint
+          path: .darklab-recovery-checkpoint-demo/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 6
