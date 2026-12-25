@@ -111,6 +111,36 @@ class RecoveryIntegrationTests(unittest.TestCase):
             finally:
                 store.db.close()
 
+    def test_known_repair_signature_without_registered_handler_falls_back(self):
+        with tempfile.TemporaryDirectory(prefix="darklab-unregistered-repair-") as temp:
+            root = Path(temp)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            store = ResumeStore(root / "state", workspace)
+            try:
+                store.register_run("unregistered-repair-run", "pipeline")
+                runner = RecoveryOrchestrator(store, root / "logs", max_retries=1)
+                result = runner.execute(
+                    run_id="unregistered-repair-run", task="cook", unit="unit-7",
+                    ordinal=7, input_hash="input-v1",
+                    argv=[sys.executable, "-c",
+                          "print('DARKLAB_FIXABLE: regenerate-token'); raise SystemExit(17)"],
+                    cwd=workspace, outputs=["unit-7.out"], failed_revision="failed-revision",
+                )
+                self.assertEqual(result["status"], "manual_repair_required")
+                self.assertEqual(result["message"], "Please repair manually")
+                gate = ManualRecoveryGate(store).get(
+                    "unregistered-repair-run", "cook", "unit-7"
+                )
+                self.assertEqual(gate["state"], ManualRecoveryGate.REQUIRED)
+                attempts = store.db.execute(
+                    "SELECT COUNT(*) FROM recovery_attempts WHERE run_id=?",
+                    ("unregistered-repair-run",),
+                ).fetchone()[0]
+                self.assertEqual(attempts, 0)
+            finally:
+                store.db.close()
+
     def test_unknown_error_is_not_automatically_repaired(self):
         result = ErrorAnalyzer.analyze("unrecognized fatal condition", 9)
         self.assertEqual(result["classification"], "unknown")
