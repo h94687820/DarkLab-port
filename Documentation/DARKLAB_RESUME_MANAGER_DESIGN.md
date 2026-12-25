@@ -19,7 +19,7 @@ A percentage is informational only. A unit is resumable from inside its executio
 - A unit is marked complete only after all declared outputs exist and their hashes have been recorded.
 - A completed unit with a different input fingerprint is rejected rather than reused.
 - A completed unit is reported as `skip_completed`; it must not be executed again.
-- Restore verifies the already-downloaded output files in place; it does not make a second copy. This avoids doubling disk I/O during artifact import.
+- The verify-import command checks already-downloaded output files in place; it does not make a second copy. This avoids doubling disk I/O during artifact import.
 - `seal` checkpoints SQLite WAL and writes a compact manifest for artifact inventory.
 
 This core is not yet wired into any production workflow. Do not treat the existence of this file as proof that Cook, Compile, or Gradle can already resume internally.
