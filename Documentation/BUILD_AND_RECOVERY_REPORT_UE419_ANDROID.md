@@ -3080,3 +3080,21 @@ Statically review the new runner and tests, then design stage-specific adapters 
 - Cross-run upload/download of the SQLite state bundle and exact checkpoint artifacts, UBT/UAT/Gradle adapters, and automatic detection/triggering after a manual repair commit remain future integration tasks.
 - GitHub Actions cannot wait indefinitely. The production workflow must stop after publishing a durable recovery bundle and a continuation run must restore it. The Actions run must not be marked successful while the overall build remains incomplete.
 - No production build, Cook, Package workflow, master branch, PR #1, or existing checkpoint artifact was changed or executed.
+
+
+## 141. Cross-workflow recovery checkpoint test harness — 2026-12-25
+
+### Added
+- `Tools/DarkLabResume/checkpoint_e2e.py`: two-phase synthetic scenario. Prepare creates six verified units and fails unit 7 into manual fallback. Continue restores the persisted SQLite database and outputs, verifies them, submits a repair revision, skips units 1-6, reruns unit 7, then completes units 8-10 and seals a final manifest.
+- `.github/workflows/darklab-recovery-checkpoint-prepare.yml`: manual-only prepare workflow; uploads state, outputs, manifest and logs as `darklab-recovery-checkpoint`.
+- `.github/workflows/darklab-recovery-checkpoint-continue.yml`: manual-only continuation workflow; requires the source run ID and repair revision, restores the exact prior run artifact and verifies continuation.
+- Updated `.github/workflows/darklab-recovery-isolated-tests.yml` to compile the recovery modules and run both synthetic phases in temporary storage.
+
+### Expected proof
+The continuation deliberately invokes units 1-6 with commands that exit 99 if executed. A passing result therefore proves those units were skipped from imported verified checkpoints. Unit 7 must execute successfully after repair, and units 8-10 must then complete. Final verification requires ten complete units and ten verified output files.
+
+### Current execution status
+The workflows and scripts are committed but have not been dispatched. No Actions run result or passing test is claimed. The GitHub connector available for this session supports reading workflow runs and artifacts, but does not expose a workflow-dispatch action. The workflow files are manual-only and can be launched from the Actions UI.
+
+### Production workflow status
+The existing six-hour UE4.19 Cook workflow and Android package workflow remain unchanged. The new two-run checkpoint scenario is a synthetic proof harness, not yet a production Cook adapter. Production wiring still requires careful source-run/commit/toolchain fingerprints, artifact provenance verification, UAT wrapper integration, and proof of safe Cook output reuse. No Cook, UBT, Gradle, or Android build was run.
