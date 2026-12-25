@@ -2763,3 +2763,40 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Known resilience gap found in this review: the workflow currently uploads host-editor diagnostics but does not yet persist the Linux editor executable as its own reusable checkpoint. If Cook fails after the host build, a later runner may need to rebuild the host editor. This should be addressed after the active run completes to avoid triggering a competing full dependency restore while it is running.
 - The active run 51756316209 is still in the dependency/toolchain restoration step at the time of this audit. Its later checkpoint, editor, UAT, Cook, and artifact-upload steps have not run yet; therefore those stages cannot be certified as passing or error-free from static inspection alone.
 - No additional unverified changes were made to Android build settings, project content, or UAT Cook arguments during this preliminary review. The audit will continue against the live run results before any further workflow edits.
+
+
+## 132. تدقيق ترابط Workflows وخطة إصلاح مسار Cook/Package (2026-12-25)
+
+### نطاق التدقيق
+- أُنشئ فرع عمل معزول `ci/darklab-pipeline-audit` انطلاقاً من commit `118b28d5f887ee8a0f8f44d5cf764972b13c2d03` على فرع `ci/free-runner-preflight`. لا يغيّر ذلك `master` أو `fix/path-a-android-safety` أو PR #1.
+- الهدف من الفرع عزل تعديلات التدقيق عن محفزات Push القديمة المرتبطة بالفرع السابق، ومنع تشغيل بناء تلقائي أثناء إعداد الإصلاحات.
+- لم يتم تشغيل Workflow أو Build أو Test في هذا الفرع حتى الآن.
+
+### أخطاء/مخاطر مؤكدة من الملفات
+1. `.github/workflows/ue419-darklab-android-build.yml`: خطوة Cook/Stage محددة بـ `if: always()`. لذلك قد تعمل حتى إذا فشل بناء Android السابق أو فشل جزء سابق من المهمة. كما أنها تستعمل `-build`، ما يسمح بإعادة بناء الهدف بدلاً من استهلاك مخرجات checkpoint فقط. يجب أن تصبح مرحلة Cook مشروطة بنجاح المراحل السابقة، وأن تكون مستقلة عن إعادة Compile Android.
+2. `.github/workflows/ue419-darklab-android-cook-checkpoint.yml`: فحص جاهزية المحرر يستدعي `UE4Editor-Cmd -version` مباشرةً دون حفظ stdout/stderr في ملف مستقل أو جمع `ldd` و`readelf` وبيانات البيئة وإشارة الإنهاء. في run 51756316209 انتهى التنفيذ بالرمز 1 بعد تهيئة SDL والشاشة ومعلومات CPU/الساعة، لكن السجل المتاح لا يحتوي على رسالة Fatal أو stack trace. السبب الجذري ما زال غير مثبت؛ لا يجوز تغيير flags أو المكتبات بالتخمين.
+3. ملف Cook الحالي يبني Linux UE4Editor في المهمة نفسها ثم لا يرفع ملف المحرر ومكتباته كـcheckpoint مستقل. فشل Cook لاحقاً أو انتهاء الـrunner يعني فقدان نتيجة بناء المحرر وإعادة بنائه في تشغيل لاحق.
+4. `.github/workflows/ue419-darklab-android-package-checkpoint.yml`: يختار أول APK يعثر عليه في كامل workspace باستخدام `find ... -print -quit`. هذا لا يضمن اختيار APK الناتج عن Gradle في التشغيل الحالي إذا احتوى checkpoint على مخرجات أقدم. يجب تحديد المسار الناتج من Gradle والتحقق من حداثته ومحتواه.
+5. تحقق ABI في مساري Android يستخدم نمطاً واحداً من `grep -E 'lib/(armeabi-v7a|arm64-v8a)/libUE4.so'`. نجاحه يعني العثور على أحد المسارين على الأقل، ولا يثبت وجود ARMv7 وARM64 معاً. يجب فحص كل ABI منفرداً أو جعل قائمة المكتبات المطلوبة صريحة.
+6. `ue419-darklab-android-cook-checkpoint.yml` و`ue419-darklab-android-package-checkpoint.yml` يحتويان على محفز Push عند تعديل ملف Workflow نفسه على فرع `ci/free-runner-preflight`. كما أن `ue419-darklab-linux-build-smoke.yml` و`free-runner-preflight.yml` يعملان على Push عام إلى ذلك الفرع. لذلك كان دفع إصلاحات إلى الفرع القديم قد يطلق عمليات متداخلة وغير مقصودة.
+7. معظم Workflows التشخيصية الأخرى تستخدم Push محصوراً بمسار ملف YAML نفسه، ما زال يعني أن تعديل Workflow يطلق تشغيله. يجب إلغاء هذه المحفزات أو حصر التنفيذ في آلية إطلاق متعمدة قبل إجراء تعديلات على الفرع التشغيلي.
+
+### ما تم التحقق منه ولم يظهر كسبب للفشل الحالي
+- خطوة استعادة Android compile checkpoint وGradle checkpoint نجحت في run 51756316209.
+- التحقق من ملفات Android الأصلية ومكتبات ARMv7/ARM64 وGradle checkpoint اجتاز.
+- استعادة مصدر UE 4.19 والاعتماديات المحددة، NDK r12b، SDK API26، Build Tools 26.0.2، JDK8/17 وClang 5.0 اجتازت.
+- بناء Linux UE4Editor اكتمل 1,390/1,390 إجراءً في التشغيل 51756316209، ثم فشل اختبار بدء التشغيل؛ لا يوجد دليل أن الفشل من C++ compile/link.
+- لا يوجد Cook/Stage ناجح أو PAK/OBB في التشغيل الأخير، ولا يوجد APK لعبة كامل. APK السابق 44MB كان غلاف Android/native فقط ولا يصلح كتسليم قابل للعب.
+
+### تقسيم التنفيذ المستهدف
+- Stage 0 — تحقق مسبق من صلاحية checkpoints، SHA-256، تواريخ الصلاحية، بنية الملفات، المساحة، إعدادات المشروع وخرائط Cook؛ يفشل مبكراً قبل تنزيل الاعتماديات إذا كانت المدخلات غير صالحة.
+- Stage 1 — استعادة UE4.19 والمكتبات والاعتماديات، وبناء Linux UE4Editor-Cmd مرة واحدة؛ إجراء اختبار تشغيل تشخيصي يحفظ stdout/stderr وexit code و`ldd` و`readelf` وبيئة التشغيل، ثم رفع المحرر ومكتباته كـartifact موثوق مع inventory وSHA-256.
+- Stage 2 — استعادة المصدر والاعتماديات وcheckpoint المحرر، تشغيل UAT Cook/Stage/Pak فقط دون إعادة بناء Android، ثم التحقق من PAK/OBB ومحتوى الخرائط وحساب SHA-256 ورفع cooked-content checkpoint.
+- Stage 3 — استعادة Android compile checkpoint وGradle checkpoint وcooked-content checkpoint، دمج payload في موضع Android الصحيح، بناء APK دون إعادة Compile، ثم فحص APK بالـaapt وzipalign ومحتويات PAK/OBB ووجود مكتبات ABI المطلوبة.
+- Stage 4 — اختبار سلامة التسليم: حجم الملفات، SHA-256، package/version، ABI، ملفات المحتوى، عدم وجود APK shell فارغ، وتقرير نهائي قبل تجربة الهاتف.
+- يجب أن تتوقف كل مرحلة تلقائياً عند فشل predecessor أو عدم تطابق artifact metadata/hash. لا تُستخدم `always()` لتنفيذ مرحلة إنتاجية تعتمد على نجاح مرحلة سابقة؛ يقتصر `always()` على حفظ السجلات والتشخيص.
+
+### القيود قبل التشغيل
+- لا يزال سبب خروج `UE4Editor-Cmd -version` بالرمز 1 غير معروف من السجل المتاح. أول تعديل تشخيصي يجب أن يجمع الأدلة الكافية لتحديده، لا أن يخفي الفشل أو يتجاوزه.
+- لم يتم بعد دمج cooked payload مع Gradle أو إثبات مسار Android النهائي لوضع PAK/OBB داخل APK أو خارجه.
+- لم يتم بعد تعديل Workflows أو تشغيل أي مرحلة في هذا الفرع؛ هذه نتائج تدقيق ساكن وخطة إصلاح وليست ادعاءً بنجاح البناء.
