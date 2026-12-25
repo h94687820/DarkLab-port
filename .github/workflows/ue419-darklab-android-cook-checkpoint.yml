@@ -330,7 +330,7 @@ jobs:
           set +e
           timeout --signal=TERM --kill-after=15s 120s strace -ff -tt -s 256 \
             -o "$RUNNER_TEMP/editor-startup.strace" \
-            "$EDITOR_CMD" -version > "$RUNNER_TEMP/editor-startup.log" 2>&1
+            "$EDITOR_CMD" -nullrhi -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput -version > "$RUNNER_TEMP/editor-startup.log" 2>&1
           EDITOR_STATUS=$?
           set -e
           echo "UE419_EDITOR_VERSION_EXIT_CODE=$EDITOR_STATUS"
