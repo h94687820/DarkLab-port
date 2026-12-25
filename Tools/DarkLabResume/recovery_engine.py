@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Sequence
 
 from resume_manager import ResumeStore
+from manual_fallback import ManualRecoveryGate
 
 
 RULES = [
@@ -220,7 +222,8 @@ class RecoveryOrchestrator:
 
     def execute(self, *, run_id: str, task: str, unit: str, ordinal: int,
                 input_hash: str, argv: Sequence[str], cwd: Path,
-                outputs: Sequence[str], env: dict | None = None) -> dict:
+                outputs: Sequence[str], env: dict | None = None,
+                failed_revision: str = "unknown") -> dict:
         """Return complete/skip_completed or a diagnosed failure without hiding it."""
         should_run = self.store.begin(run_id, task, unit, ordinal, input_hash)
         if not should_run:
@@ -283,8 +286,14 @@ class RecoveryOrchestrator:
 
         error = json.dumps(last_diagnosis or {"cause": "Command failed"}, sort_keys=True)
         self.store.fail(run_id, task, unit, error)
+        gate = ManualRecoveryGate(self.store)
+        gate.require_manual_repair(
+            run_id, task, unit, failed_revision,
+            last_diagnosis or {"classification": "unknown", "cause": "Command failed"},
+        )
         return {
-            "status": "needs_review",
+            "status": "manual_repair_required",
+            "message": "Please repair manually",
             "attempts": min(self.max_retries + 1, attempt + 1),
             "diagnosis": last_diagnosis,
         }
@@ -302,6 +311,7 @@ def main() -> int:
     parser.add_argument("--input-hash", required=True)
     parser.add_argument("--output", action="append", required=True)
     parser.add_argument("--max-retries", type=int, default=3)
+    parser.add_argument("--failed-revision", default=os.environ.get("GITHUB_SHA", "unknown"))
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     argv = args.command[1:] if args.command and args.command[0] == "--" else args.command
@@ -314,7 +324,7 @@ def main() -> int:
         result = runner.execute(
             run_id=args.run_id, task=args.task, unit=args.unit,
             ordinal=args.ordinal, input_hash=args.input_hash, argv=argv,
-            cwd=args.workspace, outputs=args.output,
+            cwd=args.workspace, outputs=args.output, failed_revision=args.failed_revision,
         )
         print(json.dumps(result, indent=2))
         return 0 if result["status"] in ("complete", "skip_completed") else 1
