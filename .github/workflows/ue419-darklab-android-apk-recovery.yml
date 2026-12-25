@@ -26,14 +26,14 @@ jobs:
           lfs: true
 
       - name: Restore previous production recovery bundle
-        if: \${{ inputs.resume_run_id != '' }}
+        if: ${{ inputs.resume_run_id != '' }}
         uses: actions/download-artifact@v4
         with:
           name: darklab-android-production-recovery-bundle
           path: .
-          repository: \${{ github.repository }}
-          run-id: \${{ inputs.resume_run_id }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify project assets and runner capacity
         shell: bash
@@ -52,7 +52,7 @@ jobs:
             echo "ERROR: unresolved LFS pointer remains in project content"
             exit 1
           fi
-          if [ -n "\${{ inputs.resume_run_id }}" ]; then
+          if [ -n "${{ inputs.resume_run_id }}" ]; then
             test -s .darklab-resume/run-key.txt
             test -s .darklab-resume/resume.sqlite3
             echo "RESULT=PRODUCTION_RECOVERY_BUNDLE_RESTORED"
@@ -61,7 +61,7 @@ jobs:
 
       - name: Restore UE 4.19 source, Android NDK and host compiler
         env:
-          UE_SOURCE_TOKEN: \${{ secrets.UE_SOURCE_TOKEN }}
+          UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
         run: |
           set +x
@@ -288,11 +288,11 @@ jobs:
           name: darklab-android-production-diagnostics
           path: |
             .darklab-resume/logs/
-            \${{ runner.temp }}/gitdeps-acquisition.log
-            \${{ runner.temp }}/gitdeps-postcheck.log
-            \${{ runner.temp }}/sdkmanager-licenses.log
-            \${{ runner.temp }}/ue419-editor-build.log
-            \${{ runner.temp }}/editor-startup.log
+            ${{ runner.temp }}/gitdeps-acquisition.log
+            ${{ runner.temp }}/gitdeps-postcheck.log
+            ${{ runner.temp }}/sdkmanager-licenses.log
+            ${{ runner.temp }}/ue419-editor-build.log
+            ${{ runner.temp }}/editor-startup.log
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
