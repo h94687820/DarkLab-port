@@ -1,1 +1,3 @@
 Authorized staged Cook run. Trigger only after workflow and checkpoint audit.
+
+Retry after headless NullRHI fix; preserve existing checkpoints.
