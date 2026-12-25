@@ -270,6 +270,7 @@ jobs:
           path: |
             .darklab-resume/
             artifacts/checkpoints/
+            artifacts/DarkLab-Android-Development.apk
             Binaries/Android/
             Intermediate/Android/
             Intermediate/Build/Android/
