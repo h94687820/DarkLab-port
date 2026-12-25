@@ -165,6 +165,43 @@ class RecoveryIntegrationTests(unittest.TestCase):
             finally:
                 store.db.close()
 
+    def test_submitted_manual_repair_is_not_released_by_skipping_old_checkpoint(self):
+        """A pre-existing complete checkpoint must not clear a pending repair gate."""
+        with tempfile.TemporaryDirectory(prefix="darklab-stale-gate-") as temp:
+            root = Path(temp)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            output = workspace / "already-complete.out"
+            output.write_text("old checkpoint")
+            store = ResumeStore(root / "state", workspace)
+            try:
+                store.register_run("stale-gate-run", "pipeline")
+                self.assertTrue(store.begin("stale-gate-run", "cook", "unit-7", 7, "input-v1"))
+                store.checkpoint("stale-gate-run", "cook", "unit-7", ["already-complete.out"])
+
+                gate = ManualRecoveryGate(store)
+                gate.require_manual_repair(
+                    "stale-gate-run", "cook", "unit-7", "failed-sha",
+                    {"classification": "unknown", "cause": "repair still pending"},
+                )
+                gate.submit_repair("stale-gate-run", "cook", "unit-7", "repair-sha")
+
+                runner = RecoveryOrchestrator(store, root / "logs", max_retries=0)
+                result = runner.execute(
+                    run_id="stale-gate-run", task="cook", unit="unit-7", ordinal=7,
+                    input_hash="input-v1",
+                    argv=[sys.executable, "-c", "raise SystemExit(99)"],
+                    cwd=workspace, outputs=["already-complete.out"],
+                    failed_revision="repair-sha",
+                )
+                self.assertEqual(result["status"], "skip_completed")
+                self.assertEqual(
+                    gate.get("stale-gate-run", "cook", "unit-7")["state"],
+                    ManualRecoveryGate.SUBMITTED,
+                )
+            finally:
+                store.db.close()
+
     def test_unrecoverable_failure_requires_manual_repair_then_resumes_same_unit(self):
         with tempfile.TemporaryDirectory(prefix="darklab-manual-integration-") as temp:
             root = Path(temp)
