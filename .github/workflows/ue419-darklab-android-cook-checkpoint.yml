@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       checkpoint_run_id:
-        description: "Successful Android compile and Gradle checkpoint run"
+        description: "Run containing the verified Android compile checkpoint"
         required: true
         default: "51629940232"
         type: string
@@ -225,15 +225,6 @@ jobs:
           run-id: ${{ inputs.checkpoint_run_id || '51629940232' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Restore saved Gradle packaging checkpoint for later payload integration
-        uses: actions/download-artifact@v4
-        with:
-          name: darklab-android-gradle-checkpoint
-          path: Intermediate/Android/APK/gradle
-          repository: ${{ github.repository }}
-          run-id: ${{ inputs.checkpoint_run_id || '51629940232' }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Diagnose and validate restored checkpoints
         shell: bash
         run: |
@@ -280,15 +271,7 @@ jobs:
             find "$GITHUB_WORKSPACE" -type f -name '*.so' -size +0c -printf '%h\\n' | sort -u
             exit 1
           fi
-          GRADLE_ROOT="$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle"
-          for f in "$GRADLE_ROOT/gradlew" "$GRADLE_ROOT/build.gradle"; do
-            if [ -f "$f" ]; then echo "FOUND_FILE=$f"; else echo "MISSING_FILE=$f"; exit 1; fi
-          done
-          test -d "$GRADLE_ROOT/app"
-          GRADLE_SO_COUNT="$(find "$GRADLE_ROOT" -type f -name '*.so' -size +0c | wc -l)"
-          echo "RESTORED_GRADLE_NATIVE_LIBRARIES=$GRADLE_SO_COUNT"
-          test "$GRADLE_SO_COUNT" -gt 0
-          echo "RESULT=ANDROID_COMPILE_AND_GRADLE_CHECKPOINTS_RESTORED_AND_VALIDATED"
+          echo "RESULT=ANDROID_COMPILE_CHECKPOINT_RESTORED_AND_VALIDATED"
 
       - name: Build only the Linux UE4Editor-Cmd host required for cooking
         id: host-editor
