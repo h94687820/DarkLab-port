@@ -205,6 +205,24 @@ def run_stage(stage: str, workspace: Path, state_dir: Path, log_dir: Path,
             gate.submit_repair(run_id, "android", stage, repair_revision)
             print(f"REPAIR_REVISION_SUBMITTED={repair_revision}")
         verify_existing_manifest(stage, workspace)
+        unit_state = store.get_unit(run_id, "android", stage)
+        if stage == "cook-package" and (not unit_state or unit_state["status"] != "complete"):
+            # A failed UAT unit is rerun as a whole. Remove stale staged/package
+            # outputs so an old APK or PAK cannot satisfy the new run's checks.
+            import shutil
+            for stale_root in (
+                workspace / "Saved/StagedBuilds",
+                workspace / "Intermediate/Android/APK/gradle/app/build/outputs",
+            ):
+                if stale_root.exists():
+                    shutil.rmtree(stale_root)
+            stale_apk = workspace / "artifacts/DarkLab-Android-Development.apk"
+            if stale_apk.exists():
+                stale_apk.unlink()
+            android_bin_root = workspace / "Binaries/Android"
+            if android_bin_root.exists():
+                for stale_apk in android_bin_root.rglob("*.apk"):
+                    stale_apk.unlink()
         manifest_rel = f"artifacts/checkpoints/{stage}.json"
         script = (
             "set -euo pipefail\n"
