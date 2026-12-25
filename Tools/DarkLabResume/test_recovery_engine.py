@@ -13,6 +13,7 @@ from pathlib import Path
 
 from resume_manager import ResumeStore
 from recovery_engine import ErrorAnalyzer, RecoveryOrchestrator
+from manual_fallback import ManualRecoveryGate
 
 
 class RecoveryIntegrationTests(unittest.TestCase):
@@ -82,6 +83,50 @@ class RecoveryIntegrationTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     store.fail("guard-run", "task", "unit", "late failure")
                 self.assertEqual(store.get_unit("guard-run", "task", "unit")["status"], "complete")
+            finally:
+                store.db.close()
+
+    def test_unrecoverable_failure_requires_manual_repair_then_resumes_same_unit(self):
+        with tempfile.TemporaryDirectory(prefix="darklab-manual-integration-") as temp:
+            root = Path(temp)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            store = ResumeStore(root / "state", workspace)
+            try:
+                store.register_run("manual-integration", "pipeline")
+                runner = RecoveryOrchestrator(store, root / "logs", max_retries=0)
+                failed = runner.execute(
+                    run_id="manual-integration", task="cook", unit="unit-7",
+                    ordinal=7, input_hash="before-fix",
+                    argv=[sys.executable, "-c", "print('unclassified failure'); raise SystemExit(9)"],
+                    cwd=workspace, outputs=["unit-7.out"], failed_revision="failed-sha",
+                )
+                self.assertEqual(failed["status"], "manual_repair_required")
+                self.assertEqual(failed["message"], "Please repair manually")
+                gate = ManualRecoveryGate(store)
+                self.assertEqual(gate.get("manual-integration", "cook", "unit-7")["state"],
+                                 ManualRecoveryGate.REQUIRED)
+
+                blocked = runner.execute(
+                    run_id="manual-integration", task="cook", unit="unit-7",
+                    ordinal=7, input_hash="before-fix",
+                    argv=[sys.executable, "-c", "raise SystemExit(0)"],
+                    cwd=workspace, outputs=["unit-7.out"],
+                )
+                self.assertEqual(blocked["status"], "manual_repair_required")
+
+                gate.submit_repair("manual-integration", "cook", "unit-7", "repair-sha")
+                success_script = "from pathlib import Path; Path('unit-7.out').write_text('fixed')"
+                resumed = runner.execute(
+                    run_id="manual-integration", task="cook", unit="unit-7",
+                    ordinal=7, input_hash="after-fix",
+                    argv=[sys.executable, "-c", success_script],
+                    cwd=workspace, outputs=["unit-7.out"],
+                    failed_revision="repair-sha",
+                )
+                self.assertEqual(resumed["status"], "complete")
+                self.assertEqual(gate.get("manual-integration", "cook", "unit-7")["state"],
+                                 ManualRecoveryGate.RESUMED)
             finally:
                 store.db.close()
 
