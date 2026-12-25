@@ -58,11 +58,10 @@ def project_input_hash(workspace: Path, stage: str) -> str:
     if adapter.is_file():
         digest, size = digest_file(adapter)
         h.update(f"adapter|{size}|{digest}\n".encode())
-    if stage == "cook-package":
-        workflow = workspace / ".github/workflows/ue419-darklab-android-apk-recovery.yml"
-        if workflow.is_file():
-            digest, size = digest_file(workflow)
-            h.update(f"workflow|{size}|{digest}\n".encode())
+    workflow = workspace / ".github/workflows/ue419-darklab-android-apk-recovery.yml"
+    if workflow.is_file():
+        digest, size = digest_file(workflow)
+        h.update(f"workflow|{size}|{digest}\n".encode())
     h.update(os.environ.get("DARKLAB_ENGINE_COMMIT", "unknown").encode())
     h.update(b"UE4.19|Android|Development|API26|NDK-r12b")
     return h.hexdigest()
