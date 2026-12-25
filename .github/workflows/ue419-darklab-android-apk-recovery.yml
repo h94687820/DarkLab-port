@@ -69,6 +69,16 @@ jobs:
           run-id: ${{ inputs.resume_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Validate recovery code before expensive engine setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            Tools/DarkLabResume/resume_manager.py \
+            Tools/DarkLabResume/manual_fallback.py \
+            Tools/DarkLabResume/recovery_engine.py \
+            Tools/DarkLabResume/ue419_stage_runner.py
+          python3 -m unittest discover -s Tools/DarkLabResume -p 'test_*.py' -v
       - name: Verify project assets and runner capacity
         shell: bash
         run: |
