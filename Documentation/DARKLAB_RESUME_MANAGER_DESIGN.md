@@ -111,3 +111,18 @@ No workflow, action, build, or test may be started automatically as part of this
 The recovery engine is callable as a unit runner and shares the resume database, but the existing Cook and Package GitHub Actions workflows have not yet been changed to invoke it. Before wiring those workflows, each stage needs a reviewed adapter that defines stable unit boundaries, input fingerprints, output declarations, command arguments, time budgets, and checkpoint artifact publication. In particular, a single UAT BuildCookRun process cannot safely be treated as independently resumable per asset until UE4.19's exact Cook behavior is verified.
 
 The recovery engine currently auto-retries transient network/service failures only. Compiler, linker, missing-input, permission, disk-space, and unknown failures are diagnosed and retained for the next repair-rule implementation; no speculative mutation is allowed.
+
+
+## Manual recovery fallback integration (2026-12-25)
+
+The last-resort manual gate is implemented in `Tools/DarkLabResume/manual_fallback.py` and shares the Resume Manager SQLite database.
+
+- Recovery exhaustion now records `MANUAL_REPAIR_REQUIRED` and returns the exact operator message `Please repair manually`.
+- While the gate remains required, another RecoveryOrchestrator invocation is blocked from launching the failed unit.
+- A repair candidate must identify a commit/revision different from the failed revision. This is a guard only; it is not accepted as proof of a valid repair.
+- The failed unit is rerun only after `REPAIR_SUBMITTED`. A changed input fingerprint is permitted only when the prior unit is `failed`; completed checkpoints still reject changed inputs.
+- The gate transitions to `RESUMED` only after the same unit successfully executes and its declared outputs are checkpointed.
+- Added an isolated, manual-only workflow at `.github/workflows/darklab-recovery-isolated-tests.yml`. It runs Python tests only and does not invoke Unreal, UAT, UBT, Gradle, or the production build workflows.
+- Added `Documentation/DARKLAB_AUTOMATED_RECOVERY_GUIDE.md` with component responsibilities, state transitions, CLI usage, limitations, and the future production adapter/continuation pattern.
+
+The isolated workflow has been authored but has not yet been dispatched. Therefore the new tests have not yet passed in GitHub Actions. Production UBT/UAT/Gradle adapters, durable cross-run state-artifact handoff, and automatic push-triggered continuation remain unimplemented. GitHub Actions cannot keep a runner alive indefinitely; the production fallback must publish a durable state bundle and continue in a new run after manual repair. The Actions run must report a truthful non-success status while the build is incomplete.
