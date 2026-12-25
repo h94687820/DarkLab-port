@@ -242,11 +242,11 @@ class RecoveryOrchestrator:
                 try:
                     self.store.checkpoint(run_id, task, unit, list(outputs))
                 except Exception as exc:
-                    log_path.write_text(
-                        f"Command exited successfully but checkpoint validation failed: "
-                        f"{type(exc).__name__}: {exc}\\n",
-                        encoding="utf-8",
-                    )
+                    with log_path.open("a", encoding="utf-8", errors="replace") as log:
+                        log.write(
+                            f"\\nCommand exited successfully but checkpoint validation failed: "
+                            f"{type(exc).__name__}: {exc}\\n"
+                        )
                     diagnosis = {
                         "classification": "checkpoint-validation",
                         "cause": "Command succeeded but its declared outputs could not be checkpointed",
