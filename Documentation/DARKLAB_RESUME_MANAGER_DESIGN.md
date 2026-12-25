@@ -91,3 +91,23 @@ GitHub Actions artifacts have retention/size constraints and are not a permanent
 ## Safety gate
 
 No workflow, action, build, or test may be started automatically as part of this preparation. The current branch is `ci/darklab-pipeline-audit`; do not edit `.pipeline/run-cook`, do not touch `master`, and do not merge PR #1. Before any execution, complete static review of every workflow trigger and every state transition, present the proposed workflow diff, and obtain explicit approval.
+
+
+## Recovery engine integration (first implementation)
+
+`Tools/DarkLabResume/recovery_engine.py` now uses the same `ResumeStore` instance and SQLite database as the resume manager. It is the first integrated recovery layer, not a production UAT/UBT adapter yet.
+
+- The orchestrator calls `begin` before executing a unit. A verified completed unit returns `skip_completed` and its command is not launched.
+- Failed commands are captured to per-attempt logs. The analyzer classifies only explicitly supported signatures and stores the diagnosis, confidence, evidence, log path, and log SHA-256 in `recovery_events`.
+- The initial automatic action is intentionally narrow: bounded exponential retry for known transient network/service signatures. It does not rewrite source code, delete files, change toolchains, or guess at compiler fixes.
+- Unknown failures and non-transient failures are marked for review rather than disguised as success. The caller receives a nonzero result.
+- Each retry has a distinct idempotency key. Repeated recovery runs are bounded, and retry history is stored in `recovery_attempts`.
+- A successful command must declare output paths; the manager hashes and checkpoints them before reporting the unit complete.
+- The resume manager's `fail` transition now only applies to active units. A late failure cannot overwrite a unit already marked complete.
+- The isolated integration tests are in `Tools/DarkLabResume/test_recovery_engine.py`. They cover a simulated transient failure followed by success, completed-unit skipping, unknown-error handling, and protection of completed units. They have been authored but not executed in this preparation.
+
+### Current integration boundary
+
+The recovery engine is callable as a unit runner and shares the resume database, but the existing Cook and Package GitHub Actions workflows have not yet been changed to invoke it. Before wiring those workflows, each stage needs a reviewed adapter that defines stable unit boundaries, input fingerprints, output declarations, command arguments, time budgets, and checkpoint artifact publication. In particular, a single UAT BuildCookRun process cannot safely be treated as independently resumable per asset until UE4.19's exact Cook behavior is verified.
+
+The recovery engine currently auto-retries transient network/service failures only. Compiler, linker, missing-input, permission, disk-space, and unknown failures are diagnosed and retained for the next repair-rule implementation; no speculative mutation is allowed.
