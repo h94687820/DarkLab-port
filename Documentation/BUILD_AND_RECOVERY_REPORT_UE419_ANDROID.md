@@ -2834,3 +2834,34 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - لم يُثبت بعد مكان دمج ملفات PAK/OBB داخل مشروع Gradle/Android؛ لذلك لم أضف نسخاً تخمينياً للملفات إلى `assets` ولم أطلق Package stage على payload غير مثبت.
 - يلزم تشغيل Cook المعدّل عبر GitHub Actions ثم فحص artifact والسجلات. بعد نجاحه فقط، يمكن تسجيل run ID في `.pipeline/latest-cook-run.txt` وفتح Package stage.
 - لم يُعاد Compile Android؛ نقاط الحفظ الأصلية من run `51629940232` لم تُمس.
+
+
+## 134. نتيجة تشغيل Cook 51765956545 وتحديد سبب فشل المحرر (2026-12-25)
+
+### نتيجة التشغيل
+- Workflow run: `51765956545`
+- الرابط: https://github.com/h94687820/DarkLab-port/actions/runs/51765956545
+- Job: `160031832381`
+- النتيجة: فشل خطوة `Build only the Linux UE4Editor-Cmd host required for cooking`، وتخطيت Cook/Stage ورفع cooked payload.
+- استعادة مشروع DarkLab وLFS (395 ملفاً)، اعتماديات UE 4.19 المحددة، NDK r12b، SDK API26، JDK، compile checkpoint وGradle checkpoint نجحت.
+- بناء Linux UE4Editor اكتمل حتى مرحلة الربط، وأصبح executable قابلاً للتشغيل. الفشل ليس فشل C++ compile أو dependency acquisition.
+
+### السبب الجذري المؤكد
+- سجل المحرر: `Unable to dynamically load libGL. SDL error: "Could not load EGL library": Insufficient drivers or hardware`.
+- ثم طلب Unreal الخروج: `FLinuxPlatformMisc::RequestExit(1)`.
+- فحص `strace` يؤكد أن العملية وصلت إلى SDL/Display initialization ثم أبلغت عن فشل تحميل EGL/OpenGL، وليس crash أو نقص RAM أو مكتبة shared object عادية.
+- artifact التشخيص: `ue419-darklab-cook-checkpoint-diagnostics`, ID `17844181899`, SHA256 `54c99c786a1983c34c0c517d80d028306338f1af826a019a098157a5e8a8f8fc`.
+- هذا يثبت أن اختبار `-version` الرسومي كان غير مناسب لبيئة runner headless. لا يوجد دليل أن المحرر نفسه أو كود المشروع معطوب.
+
+### الإصلاح التحضيري
+- في commit `7e5a28171a63a6d2db08d92998d40d1af20ccccf` تم تعديل فحص بدء التشغيل لإضافة:
+  `-nullrhi -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput`.
+- في commit `3c3d82240dbde9134995c79d2f9aa04154de6431` أضيف:
+  `-AdditionalCookerOptions=-nullrhi`
+  إلى UAT BuildCookRun حتى لا يطلب Cook مسار RHI رسومي على runner بلا GPU/display.
+- هذه تعديلات مبنية على رسالة الخطأ المحددة، لكنها غير مثبتة تنفيذياً بعد.
+
+### محاولة إعادة التشغيل
+- تم تحديث marker `.pipeline/run-cook` في commit `cf4c9da414c24bd0f4847bf1a6a256bdff0acaf8`.
+- لم يظهر run جديد في GitHub Actions أو في قائمة التشغيلات المرتبطة بالـcommit عند الفحص. لذلك لا أزعم أن الإصلاح اجتاز الاختبار، ولم يبدأ Cook جديد بعد هذا التعديل.
+- لا تزال checkpoints السابقة محفوظة وصالحة من حيث انتهاء الصلاحية وقت هذا التقرير: compile checkpoint وGradle checkpoint من run `51629940232`؛ لم تتم إعادة Compile Android.
