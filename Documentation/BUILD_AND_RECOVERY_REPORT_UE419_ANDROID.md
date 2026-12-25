@@ -2865,3 +2865,34 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - تم تحديث marker `.pipeline/run-cook` في commit `cf4c9da414c24bd0f4847bf1a6a256bdff0acaf8`.
 - لم يظهر run جديد في GitHub Actions أو في قائمة التشغيلات المرتبطة بالـcommit عند الفحص. لذلك لا أزعم أن الإصلاح اجتاز الاختبار، ولم يبدأ Cook جديد بعد هذا التعديل.
 - لا تزال checkpoints السابقة محفوظة وصالحة من حيث انتهاء الصلاحية وقت هذا التقرير: compile checkpoint وGradle checkpoint من run `51629940232`؛ لم تتم إعادة Compile Android.
+
+
+## 135. إعداد النواة الأولية لـ DarkLab Resume Manager وتحليل سرعة الاستعادة (2026-12-25)
+
+### ما تم تحضيره على فرع التدقيق فقط
+- أُضيف الملف `Tools/DarkLabResume/resume_manager.py` في commit `7deac83d329f3c97f1592b589c19241d8ca1fc1a`، ثم حُصّن من إعادة تنفيذ الوحدات المكتملة عند تطابق بصمة المدخلات، وأضيف إنشاء manifest بعد إغلاق SQLite WAL، ثم عُدّل ليعتمد على التحقق من ملفات المخرجات في مواضعها مباشرةً بدلاً من نسخها مرة ثانية إلى مخزن كائنات. آخر تعديل مسجل في commit `755d4fd1298922335c0d139d569aa88109c6bb35`.
+- أُضيف تصميم التنفيذ والاستعادة في `Documentation/DARKLAB_RESUME_MANAGER_DESIGN.md` في commit `f6071152eb4d5d7cf3cd3fb6a76eee0991e2b9c0`، ثم حُدّث في commit `1f5a66f8414f070bcf1225fe66a4eeb66f0cbb10` ليعكس الاستعادة المباشرة للملفات.
+- النواة الحالية تسجل run/task/unit، بصمة المدخلات، الحالة، التقدم، resume token النصي، وبصمات SHA-256 للملفات الناتجة. أمر begin يعيد run أو skip_completed، وأمر restore يتحقق من الملفات التي نزّلها workflow إلى workspace دون نسخها مرة ثانية.
+- أمر seal يغلق SQLite WAL ويصدر manifest صغيراً لتسهيل فهرسة الملفات المحفوظة.
+- هذه نواة إدارة حالة أولية فقط؛ لم تُربط بعد بـ UBT أو UAT أو Gradle أو تنزيلات HTTP، ولم تُثبت بعد قدرة أي عملية على الاستئناف الداخلي. لا يُسمح بتفسير قيمة 82% على أنها نقطة استئناف حقيقية ما لم توفر الأداة token/state صالحاً أو تُقسّم المهمة إلى وحدات مستقلة.
+
+### تحليل الاستعادة السريعة
+- قائمة artifacts من run `51629940232` أظهرت:
+  - `darklab-android-compile-checkpoint`: 10,042,208,859 bytes.
+  - `darklab-android-gradle-checkpoint`: 2,387,077,773 bytes.
+  - `darklab-android-development-apk`: 44,080,508 bytes.
+- جرى تنزيل artifact التشخيص الصغير فقط (92,245 bytes)، لا compile checkpoint الكبير. ويظهر سجل Android أن مكتبة ARM64 حجمها 937,769,808 bytes ومكتبة ARMv7 حجمها 914,510,744 bytes.
+- لذلك لن يكون الحل السريع هو نسخ كل checkpoint إلى مخزن ثانٍ ثم نسخه مجدداً إلى workspace. التصميم المعدّل يسجل بصمات المخرجات في مواضعها، ويعتمد على تنزيل artifact المرحلة مباشرةً إلى المسارات النهائية ثم التحقق منه في مكانه.
+- خطة الفصل: artifacts مستقلة للمحرر المضيف، Android native outputs، Cook payload، وGradle/package؛ لا يُنزّل Gradle خلال Cook ما لم يثبت احتياجه هناك. لم يُعدّل workflow الحالي بعد، ولم تُحذف أي ملفات من checkpoints.
+- لا يزال يلزم فحص أحجام ومحتويات Intermediate داخل compile artifact قبل إسقاط أي مجلد أو تقليص checkpoint. لا strip للرموز ولا حذف لمخرجات وسيطة قبل إثبات عدم اعتماد المراحل اللاحقة عليها.
+
+### تدقيق محفزات Workflows
+- تمت مراجعة محفزات Workflows الموجودة على `ci/darklab-pipeline-audit`؛ أغلب محفزات Push مقيدة بفرع `ci/free-runner-preflight`، أو `master`، أو مسارات ملفات محددة.
+- الـWorkflow الوحيد الذي يستجيب لفرع `ci/darklab-pipeline-audit` هو `ue419-darklab-android-cook-checkpoint.yml`، ومحفزه يتطلب تغيير المسار `.pipeline/run-cook` تحديداً. لم يتم تعديل هذا المسار في هذه المرحلة.
+- لذلك أُضيفت ملفات المدير والتوثيق على فرع التدقيق دون إطلاق Workflow. لم يُشغّل أي Action أو Build أو Test، ولم يتغير `master` ولم يُدمج PR #1.
+
+### القيود والخطوة التحضيرية التالية
+- GitHub-hosted runners مؤقتة؛ قاعدة SQLite المحلية وحدها لا تحفظ الحالة بين jobs. يجب نشر كل checkpoint إلى artifact shard أو تخزين دائم قبل فقدان runner.
+- يجب تصميم آلية نشر incremental لا تعيد رفع كل الملفات مع كل checkpoint، وتحديد حدود عدد artifacts وحجمها ومدة الاحتفاظ قبل اعتمادها.
+- يجب إضافة adapter منفصل لكل من UBT وCook وGradle والتنزيل. لا يمكن اعتبار الحفظ المحلي مكافئاً للحفظ البعيد حتى يثبت نشره واستعادته من تشغيل آخر.
+- لم تُشغّل اختبارات أو workflows للتحقق من النواة التزاماً ببوابة الموافقة. المطلوب الآن static review إضافي للمدير، ثم تصميم adapter والحفظ البعيد وعرض التغييرات كاملة قبل طلب الموافقة على أي تشغيل.
