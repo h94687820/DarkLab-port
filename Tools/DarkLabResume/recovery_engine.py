@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from resume_manager import ResumeStore
 from manual_fallback import ManualRecoveryGate
@@ -36,6 +36,13 @@ RULES = [
         "cause": "Transient network or remote-service failure",
         "repair": "bounded_retry",
         "confidence": 0.96,
+    },
+    {
+        "id": "repairable-input-token",
+        "patterns": [r"darklab_fixable:\s*regenerate-token"],
+        "cause": "A required generated input token is missing and has an explicitly registered safe repair",
+        "repair": "registered_repair",
+        "confidence": 0.99,
     },
     {
         "id": "disk-full",
@@ -115,7 +122,8 @@ class RecoveryOrchestrator:
     """Run one registered unit, retry only known transient failures, then checkpoint."""
 
     def __init__(self, store: ResumeStore, log_dir: Path,
-                 max_retries: int = 3, retry_base_seconds: float = 2.0):
+                 max_retries: int = 3, retry_base_seconds: float = 2.0,
+                 repair_handlers: dict[str, Callable[[dict], None]] | None = None):
         if max_retries < 0 or max_retries > 5:
             raise ValueError("max_retries must be between 0 and 5")
         self.store = store
@@ -123,6 +131,7 @@ class RecoveryOrchestrator:
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.max_retries = max_retries
         self.retry_base_seconds = max(0.1, retry_base_seconds)
+        self.repair_handlers = dict(repair_handlers or {})
         self._create_history()
 
     def _create_history(self) -> None:
@@ -238,6 +247,7 @@ class RecoveryOrchestrator:
             return {"status": "skip_completed", "attempts": 0}
 
         last_diagnosis = None
+        repair_count = 0
         for attempt in range(self.max_retries + 1):
             log_name = "-".join(self._safe_component(value) for value in (run_id, task, unit))
             log_path = self.log_dir / f"{log_name}-attempt-{attempt + 1}.log"
@@ -271,12 +281,44 @@ class RecoveryOrchestrator:
                     break
                 if gate_state and gate_state["state"] == ManualRecoveryGate.SUBMITTED:
                     gate.mark_resumed(run_id, task, unit)
-                return {"status": "complete", "attempts": attempt + 1}
+                return {"status": "complete", "attempts": attempt + 1,
+                        "repairs": repair_count}
 
             log_text = log_path.read_text(encoding="utf-8", errors="replace")
             diagnosis = ErrorAnalyzer.analyze(log_text, exit_code)
             self._record(run_id, task, unit, attempt + 1, exit_code, diagnosis, log_path)
             last_diagnosis = diagnosis
+
+            if diagnosis["repair"] == "registered_repair":
+                handler = self.repair_handlers.get(diagnosis["classification"])
+                if handler is None or attempt >= self.max_retries:
+                    break
+                repair_key = digest_text(
+                    f"{diagnosis['classification']}|{input_hash}|{' '.join(argv)}|registered-repair"
+                )
+                if self._already_attempted(run_id, task, unit, repair_key):
+                    break
+                context = {
+                    "run_id": run_id, "task": task, "unit": unit,
+                    "workspace": cwd.resolve(), "outputs": list(outputs),
+                    "diagnosis": diagnosis, "log_path": log_path,
+                }
+                try:
+                    handler(context)
+                except Exception as exc:
+                    self._record_attempt(
+                        run_id, task, unit, repair_key, "repair_failed",
+                        {"reason": diagnosis["cause"], "error": f"{type(exc).__name__}: {exc}"},
+                    )
+                    with log_path.open("a", encoding="utf-8", errors="replace") as log:
+                        log.write(f"\nRegistered repair failed: {type(exc).__name__}: {exc}\n")
+                    break
+                self._record_attempt(
+                    run_id, task, unit, repair_key, "repair_applied",
+                    {"reason": diagnosis["cause"], "handler": diagnosis["classification"]},
+                )
+                repair_count += 1
+                continue
 
             if diagnosis["repair"] != "bounded_retry":
                 break
