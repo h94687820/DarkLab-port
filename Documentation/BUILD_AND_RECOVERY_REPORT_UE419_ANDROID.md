@@ -2736,3 +2736,17 @@ The full build failure is therefore recoverable from the saved packaging stage. 
 - Workflow correction commit: `6d5a4c79f21e6b8fde97551a4c221139a8459153`.
 - The editor step now accepts either `UE4Editor-Cmd` or `UE4Editor`, prints executable outputs, creates a temporary `UE4Editor-Cmd` symlink when only `UE4Editor` exists, and runs `-version` before declaring the host editor ready.
 - Next step: validate editor executable resolution, then proceed to UAT Cook/Stage. The next run may rebuild UE4Editor if the runner is fresh; the current workflow does not yet persist the Linux host editor binary as a checkpoint.
+
+
+
+## 130. Cook checkpoint run 51746591091 — host editor built; output path assumption corrected (2026-12-25)
+
+- Run: https://github.com/h94687820/DarkLab-port/actions/runs/51746591091
+- Project checkout, all LFS assets, UE 4.19 source/dependency restoration, Android toolchain setup, and both saved Android compile/Gradle checkpoints succeeded.
+- Checkpoint validation completed successfully. No Android C++ recompilation occurred.
+- The Linux UE4Editor host target build succeeded: exit code 0, all 1,390/1,390 actions completed, total build time 1,932.01 seconds.
+- The workflow failed immediately after the build because its executable inspection used `$RUNNER_TEMP/ue419/Engine/Binaries/Linux`. The repository checkout is rooted at `$RUNNER_TEMP/ue419/Engine`, while Unreal's engine binaries are under the nested engine directory `$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux`. Therefore the inspected directory did not exist; this is a path-resolution error after a successful host build, not a compiler or linker failure.
+- UAT Cook/Stage was skipped; no PAK/OBB was produced in this run. The Linux editor build output was not uploaded as a reusable artifact, so this run's runner termination discarded it.
+- Workflow correction commit: `18e85a881c09eb4923d22f47bb1a97879dea95b8`. The editor-output inspection and the Cook prerequisite now point to the nested `Engine/Engine/Binaries/Linux` directory.
+- Next step: verify the discovered executable and run its version check, then proceed to Cook/Stage. Keep the Android compile checkpoint unchanged; do not repeat Android C++ compilation.
+- No changes to `master`, no PR #1 merge, and no Path B work.
