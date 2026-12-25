@@ -1,0 +1,170 @@
+# DarkLab Automated Recovery, Resume Manager & Manual Fallback
+
+**Status:** Implementation guide for the isolated recovery subsystem.
+**Scope:** Python recovery core and isolated GitHub Actions tests. This does not claim that UBT, UAT/Cook or Gradle production workflows are already integrated.
+
+## 1. Design goals
+
+The subsystem has three layers:
+
+1. **Resume Manager** — records verified work units and outputs.
+2. **Recovery Engine** — captures a failed command, classifies supported log signatures and applies only bounded, pre-approved recovery actions.
+3. **Manual Fallback Gate** — the final safety layer. If automated recovery cannot safely recover a unit, it records MANUAL_REPAIR_REQUIRED, stops progression, and exposes the exact failed unit for human repair.
+
+A failed unit must never be represented as completed. A workflow must not advance to dependent units while the current unit is incomplete.
+
+## 2. State model
+
+### Resume unit states
+
+- running: the current unit is executing.
+- complete: the command succeeded and all declared outputs were verified and fingerprinted.
+- failed: the command or checkpoint validation failed.
+
+Only complete units with valid output records may be skipped in a later run. A changed input fingerprint rejects reuse.
+
+### Manual gate states
+
+- MANUAL_REPAIR_REQUIRED: automated recovery could not proceed safely. The workflow must stop and print exactly: Please repair manually.
+- REPAIR_SUBMITTED: a repair candidate revision has been supplied and differs from the failed revision. This is not proof that the repair works.
+- RESUMED: the failed unit has subsequently executed successfully and its outputs have been checkpointed.
+
+The gate shares the Resume Manager SQLite database. It does not maintain a second progress database.
+
+## 3. Recovery sequence
+
+1. The adapter registers a run and calls ResumeStore.begin.
+2. If the unit is already complete and its outputs remain valid, the adapter skips it.
+3. Otherwise, the Recovery Engine runs the command and captures combined stdout/stderr to a per-attempt log.
+4. The analyzer matches explicit known signatures and stores classification, evidence, confidence, exit code, log path and SHA-256.
+5. Only known transient network/service failures receive bounded exponential retry. The engine does not edit C++ source, delete files, change toolchains or guess at compiler fixes.
+6. If the command succeeds, the declared outputs are verified and checkpointed.
+7. If recovery is exhausted or the error is unsupported, the unit remains incomplete and the manual gate is set to MANUAL_REPAIR_REQUIRED.
+8. The workflow stops dependent work and emits Please repair manually.
+9. A human repair is committed. The new revision is recorded as a repair candidate; merely changing the revision does not clear the gate.
+10. The failed unit is executed again with the same run/task/unit identity and compatible input fingerprint. The gate changes to RESUMED only after the unit is complete and its outputs pass checkpoint validation.
+11. Only then may dependent units continue. Previously completed units are reused only after output verification.
+
+## 4. What resume really means
+
+A saved percentage is not a resumable checkpoint. Resume is valid only when:
+- the underlying tool exposes a real continuation token/state, or
+- work is split into independent units with verified outputs, or
+- the tool itself can safely detect and reuse completed actions.
+
+For UE 4.19:
+- UBT can reuse up-to-date completed actions, but a compiler process interrupted inside one translation unit is not assumed to resume mid-file.
+- A single RunUAT BuildCookRun process is not an independently resumable per-asset job. Cook package-level continuation must be proven against exact UE 4.19 source and persisted metadata before being claimed.
+- Gradle resumes at task/cache boundaries, not arbitrary points inside a task.
+- GitHub-hosted runners are ephemeral. SQLite and output files must be uploaded as immutable artifacts and restored together. Artifact expiry and storage limits remain operational constraints.
+
+## 5. Python components
+
+### resume_manager.py
+
+Core responsibilities:
+- SQLite WAL and FULL synchronous commits.
+- Run/task/unit identity and input fingerprints.
+- Output inventory, SHA-256, size and filesystem metadata.
+- begin, progress, checkpoint, verify-import, verify, seal, status and unit commands.
+- Reject stale inputs and invalid or missing outputs.
+- Prevent a late failure from overwriting a completed unit.
+
+### recovery_engine.py
+
+Core responsibilities:
+- ErrorAnalyzer.analyze(log_text, exit_code): deterministic signature matching; unknown errors remain unknown.
+- RecoveryOrchestrator.execute(...): begins or skips a unit, executes a command, captures logs, retries supported transient failures within a fixed limit, and checkpoints declared outputs.
+- SQLite recovery_events: diagnostic evidence and log fingerprints.
+- SQLite recovery_attempts: idempotency records for bounded recovery attempts.
+
+Automatic action currently supported: retry known transient network/service failures only. Compiler, disk-space, permission, missing-input and unknown errors are diagnostic/manual cases. No general-purpose source-code auto-repair is implemented.
+
+### manual_fallback.py
+
+ManualRecoveryGate adds the last-resort state machine to the same SQLite connection:
+
+- require_manual_repair(...) records the failed revision and diagnosis.
+- submit_repair(...) requires a different revision and moves to REPAIR_SUBMITTED.
+- mark_resumed(...) refuses to clear the gate until Resume Manager reports the failed unit as complete.
+
+CLI examples:
+
+```bash
+python3 Tools/DarkLabResume/manual_fallback.py --state-dir .darklab-resume/cook require \
+  --run-id RUN_ID --task cook --unit UNIT_ID --failed-revision FAILED_SHA \
+  --diagnosis-json '{"classification":"unknown","cause":"manual review required"}'
+
+python3 Tools/DarkLabResume/manual_fallback.py --state-dir .darklab-resume/cook submit-repair \
+  --run-id RUN_ID --task cook --unit UNIT_ID --repair-revision NEW_COMMIT_SHA
+
+# First rerun the failed unit through its adapter and checkpoint its verified outputs.
+python3 Tools/DarkLabResume/manual_fallback.py --state-dir .darklab-resume/cook mark-resumed \
+  --run-id RUN_ID --task cook --unit UNIT_ID
+
+python3 Tools/DarkLabResume/manual_fallback.py --state-dir .darklab-resume/cook status \
+  --run-id RUN_ID --task cook --unit UNIT_ID
+```
+
+The revision comparison is a guard, not proof of correctness. Successful execution plus output verification is the actual release condition.
+
+## 6. Isolated testing
+
+Run locally:
+
+```bash
+python3 -m unittest discover -s Tools/DarkLabResume -p 'test_*.py' -v
+```
+
+Or start the manual-only GitHub Actions workflow:
+- Name: DarkLab recovery and manual fallback isolated tests.
+- File: .github/workflows/darklab-recovery-isolated-tests.yml.
+- Trigger: workflow_dispatch only.
+- Runs Python tests in temporary directories.
+- Does not clone Epic Unreal Engine, invoke UBT/UAT, run Gradle, or touch project build outputs.
+
+The workflow must be run and its logs reviewed before claiming the suite passes.
+
+## 7. GitHub Actions integration pattern
+
+Do not leave a GitHub-hosted job waiting indefinitely. Jobs have finite execution limits and runners are ephemeral.
+
+Production integration should use two bounded runs:
+
+1. **Build/recovery run:** restore the relevant stage checkpoint, invoke the adapter, and if the manual gate is reached, upload a sealed state bundle and diagnostics. Print Please repair manually and stop before dependent jobs.
+2. **Continuation run:** start after the manual fix is committed and explicitly identify the prior run/checkpoint. Restore the state bundle, verify the repair revision and imported outputs, submit the repair candidate, and rerun only the failed unit. Release the gate only after successful output checkpointing, then continue downstream units.
+
+A workflow_dispatch continuation is the safest first implementation because it makes the source run and repair commit explicit. Automatic push detection can be added only after a durable, authenticated mapping from the new commit to the exact pending recovery record exists. A plain push trigger without that mapping could resume the wrong build or use stale state.
+
+Never mark an incomplete build as a successful completed build merely to avoid a red Actions badge. The build's business state and the Actions run status are separate concepts. The user-facing message can be Please repair manually; the job should still use a truthful non-success status when it has not completed.
+
+## 8. Security and integrity
+
+- Never store tokens, passwords or secrets in SQLite, manifests, logs or artifacts.
+- Keep state bundles scoped to a single repository, branch, run, stage and unit.
+- Validate artifact provenance, run ID, commit SHA, toolchain and input fingerprints before reuse.
+- Treat uploaded artifacts and logs as untrusted input.
+- Do not automatically execute shell text extracted from logs.
+- Use argument arrays rather than shell interpolation for adapter commands.
+- Apply bounded retries, timeouts and repair budgets.
+- Never delete or overwrite a last-known-good checkpoint during repair.
+- If a repair changes a unit's inputs, invalidate that unit and all dependent checkpoints whose fingerprints include those inputs.
+
+## 9. Current implementation boundary
+
+Implemented in this branch:
+- Resume Manager state and verified-output core.
+- Conservative Recovery Engine and log evidence storage.
+- Manual fallback state machine sharing the same SQLite database.
+- Isolated tests for transient retry, unknown failure, completed-unit protection and manual-gate transitions.
+- Manual-only isolated GitHub Actions test workflow.
+
+Not yet implemented or proven:
+- Production adapters for UBT, UAT/Cook and Gradle.
+- Remote durable checkpoint publication and restoration across workflow runs.
+- Automatic repair of compiler/source errors.
+- Exact UE 4.19 package-level Cook continuation.
+- Automatic push-triggered continuation from a manual repair commit.
+- End-to-end production build recovery.
+
+Do not describe any of those as complete until code, workflow integration and execution evidence exist.
