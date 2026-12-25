@@ -242,8 +242,9 @@ class RecoveryOrchestrator:
                     "diagnosis": gate_state["diagnosis"]}
         should_run = self.store.begin(run_id, task, unit, ordinal, input_hash)
         if not should_run:
-            if gate_state and gate_state["state"] == ManualRecoveryGate.SUBMITTED:
-                gate.mark_resumed(run_id, task, unit)
+            # A verified checkpoint may be reused, but skipping it is not proof
+            # that a submitted manual repair was executed. Only the successful
+            # command-and-checkpoint path below may release the manual gate.
             return {"status": "skip_completed", "attempts": 0}
 
         last_diagnosis = None
