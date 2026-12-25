@@ -58,13 +58,15 @@ jobs:
         shell: bash
         env:
           REPAIR_REVISION: ${{ github.sha }}
+          SOURCE_RUN_ID: ${{ steps.source.outputs.source_run_id }}
         run: |
           set -euo pipefail
           test -s darklab-recovery-checkpoint-demo/state/resume.sqlite3
           test -s darklab-recovery-checkpoint-demo/pending.json
           python Tools/DarkLabResume/checkpoint_e2e.py continue \
             --root darklab-recovery-checkpoint-demo \
-            --repair-revision "$REPAIR_REVISION"
+            --repair-revision "$REPAIR_REVISION" \
+            --source-run-id "$SOURCE_RUN_ID"
       - name: Upload final verified checkpoint
         if: success()
         uses: actions/upload-artifact@v4
