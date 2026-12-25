@@ -1,0 +1,93 @@
+# DarkLab Resume Manager — initial design and integration notes
+
+## Purpose
+
+The resume manager is intended to preserve progress at two levels:
+
+1. Pipeline stages (compile, cook, stage, package).
+2. Units inside each stage (for example, one compiler action, one cook batch, one download range, or one Gradle task).
+
+A percentage is informational only. A unit is resumable from inside its execution only when the underlying tool exposes a real continuation token/state or when the work has been split into independently verifiable units. The manager must never convert a displayed percentage into a false claim of resumability.
+
+## Current implementation
+
+`Tools/DarkLabResume/resume_manager.py` is the initial state-store core.
+
+- SQLite uses WAL mode and FULL synchronous commits.
+- Each unit is keyed by run, task, and unit ID, with an ordinal and input fingerprint.
+- Outputs are copied into a content-addressed SHA-256 object store.
+- A unit is marked complete only after all declared outputs have been copied and verified.
+- A completed unit with a different input fingerprint is rejected rather than reused.
+- A completed unit is reported as `skip_completed`; it must not be executed again.
+- Restore verifies each referenced object and uses filesystem reflinks where supported, falling back to a normal copy.
+- `seal` checkpoints SQLite WAL and writes a compact manifest for artifact inventory.
+
+This core is not yet wired into any production workflow. Do not treat the existence of this file as proof that Cook, Compile, or Gradle can already resume internally.
+
+## Command interface
+
+All commands use the same state directory and workspace:
+
+```bash
+python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook init \
+  --run-id darklab-path-a --fingerprint <pipeline-input-sha256>
+
+python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook begin \
+  --run-id darklab-path-a --task cook --unit map-testmap --ordinal 1 \
+  --input-hash <unit-input-sha256>
+```
+
+The `begin` result is either `run` or `skip_completed`. A workflow adapter must honor that result.
+
+After a tool-supported checkpoint or a completed unit:
+
+```bash
+python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook checkpoint \
+  --run-id darklab-path-a --task cook --unit map-testmap \
+  --output Saved/Sandboxes/Cooked-Android/Game/Content/Maps/TestMap.uasset
+
+python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook seal \
+  --run-id darklab-path-a
+```
+
+For a process that provides a genuine resume token, the adapter can persist its token with `progress --resume-state`. Never store credentials, access tokens, or secrets in the resume database.
+
+Restore only the state directory for the stage that needs it:
+
+```bash
+python3 Tools/DarkLabResume/resume_manager.py --state-dir .darklab-resume/cook restore \
+  --run-id darklab-path-a --task cook
+```
+
+## Fast-import design
+
+The production workflow should not download one 12+ GB combined checkpoint for every stage.
+
+1. Keep separate checkpoint artifacts/state directories for host editor, Android native outputs, Cook payload, and Gradle/package inputs.
+2. Download only the artifact(s) required by the current stage.
+3. Remove the current unnecessary Gradle checkpoint download from the Cook-only workflow; Gradle state belongs in the package stage.
+4. Use the sealed manifest to inventory objects and avoid restoring unrelated task outputs.
+5. Use no/low compression for already-compressed or binary Unreal outputs; benchmark before changing compression.
+6. Use reflink restore when the runner filesystem supports it; otherwise use normal copy. Do not hard-link mutable build outputs to the checkpoint store.
+7. Keep large objects split by stable stage/unit boundaries so a new run can fetch only missing shards.
+8. Preserve artifact SHA-256 metadata and verify restored objects before they are reused.
+
+The current Android compile artifact is about 10.04 GB and the Gradle artifact about 2.39 GB. The Android output inventory shows two very large shared libraries (about 0.94 GB ARM64 and 0.91 GB ARMv7). These figures show why selective artifacts are necessary; they do not yet prove which intermediate directories can safely be omitted. Do not strip symbols or discard Intermediate outputs until their consumers are identified and validated.
+
+## Unreal-specific resume limits
+
+- **UBT/C++ compile:** preserve UBT intermediates and action outputs. UBT can skip up-to-date actions, but a C++ compiler invocation that was interrupted inside one translation unit is not assumed to resume mid-file. The safe checkpoint is the last completed action/object.
+- **Cook:** Unreal supports iterative cooking in later documented UE4 versions, but the exact UE4.19 behavior and current UAT path must be confirmed against the 4.19 source and project settings. The current workflow does not pass `-iterate`. A single BuildCookRun invocation is not a per-asset durable checkpoint. Cook must be resumed from verified cooked package outputs or split into safe batches; map/asset dependency behavior must be proven first.
+- **Gradle:** persist Gradle task outputs and caches with their input fingerprints. Gradle incremental execution is task-level, not an arbitrary mid-task continuation.
+- **Downloads:** use byte-range resume only when the server supports Range and validators (ETag/Last-Modified) or a trusted checksum.
+- **Packaging:** keep it separate from Compile/Cook. Repackaging should consume validated cooked payload and native libraries without rebuilding them.
+
+## Persistence and failure model
+
+GitHub-hosted runners are ephemeral. A local SQLite database or object directory is not durable across jobs unless it is uploaded or stored externally. Each production checkpoint boundary must therefore publish a sealed, immutable artifact shard. The workflow must restore those shards before asking the manager to skip completed units.
+
+GitHub Actions artifacts have retention/size constraints and are not a permanent database. The chosen retention period and available storage quota must be checked before relying on them for long-running recovery. A hard runner loss between two remote checkpoint publications can still lose work after the last published checkpoint; the design must minimize that window and report it honestly.
+
+## Safety gate
+
+No workflow, action, build, or test may be started automatically as part of this preparation. The current branch is `ci/darklab-pipeline-audit`; do not edit `.pipeline/run-cook`, do not touch `master`, and do not merge PR #1. Before any execution, complete static review of every workflow trigger and every state transition, present the proposed workflow diff, and obtain explicit approval.
