@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       checkpoint_run_id:
-        description: "Run ID of an Android build that uploaded darklab-android-compile-checkpoint and darklab-android-gradle-checkpoint"
+        description: "Run ID of an Android build that uploaded the Gradle packaging checkpoint"
         required: false
         default: "51629940232"
         type: string
@@ -24,15 +24,6 @@ jobs:
         with:
           name: darklab-android-gradle-checkpoint
           path: Intermediate/Android/APK/gradle
-          repository: ${{ github.repository }}
-          run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51629940232' }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Restore complete Android compile checkpoint
-        uses: actions/download-artifact@v4
-        with:
-          name: darklab-android-compile-checkpoint
-          path: .
           repository: ${{ github.repository }}
           run-id: ${{ github.event_name == 'workflow_dispatch' && inputs.checkpoint_run_id || '51629940232' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
