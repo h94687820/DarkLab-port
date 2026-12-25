@@ -263,6 +263,31 @@ jobs:
           python3 Tools/DarkLabResume/ue419_stage_runner.py run --stage compile -- \
             bash -lc 'cd "$RUNNER_TEMP/ue419/Engine" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project="$GITHUB_WORKSPACE/DarkLab.uproject" -NoHotReloadFromIDE'
 
+      - name: Rebind generated Gradle project to this runner's Android SDK and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_ROOT="$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle"
+          test -f "$GRADLE_ROOT/gradlew"
+          test -f "$GRADLE_ROOT/build.gradle"
+          test -d "$GRADLE_ROOT/app"
+          python3 - "$GRADLE_ROOT/local.properties" "$ANDROID_HOME" "$NDKROOT" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          values = {}
+          if path.exists():
+              for line in path.read_text(errors="replace").splitlines():
+                  if "=" in line and not line.lstrip().startswith("#"):
+                      key, value = line.split("=", 1)
+                      values[key.strip()] = value.strip()
+          values["sdk.dir"] = sys.argv[2]
+          values["ndk.dir"] = sys.argv[3]
+          path.write_text("\\n".join(f"{key}={value}" for key, value in values.items()) + "\\n")
+          print("GRADLE_LOCAL_PROPERTIES_REBOUND_TO_CURRENT_RUNNER")
+          PY
+          chmod +x "$GRADLE_ROOT/gradlew"
+          grep -F "sdk.dir=$ANDROID_HOME" "$GRADLE_ROOT/local.properties"
+          grep -F "ndk.dir=$NDKROOT" "$GRADLE_ROOT/local.properties"
       - name: Build Linux UE4Editor-Cmd host required by UAT
         shell: bash
         run: |
