@@ -291,6 +291,7 @@ jobs:
           echo "RESULT=ANDROID_COMPILE_AND_GRADLE_CHECKPOINTS_RESTORED_AND_VALIDATED"
 
       - name: Build only the Linux UE4Editor-Cmd host required for cooking
+        id: host-editor
         shell: bash
         run: |
           set -euo pipefail
@@ -343,6 +344,7 @@ jobs:
             echo "RESULT=UE419_EDITOR_RUNTIME_PROBE_FAILED_WITH_DIAGNOSTICS"
             exit "$EDITOR_STATUS"
           fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "RESULT=UE419_EDITOR_CMD_READY"
 
       - name: Cook and stage Android content using saved Android target outputs
@@ -395,6 +397,19 @@ jobs:
             ${{ runner.temp }}/darklab-android-cook-stage.log
             ${{ runner.temp }}/cooked-payload-inventory.txt
             ${{ runner.temp }}/cooked-payload-sha256.txt
+          if-no-files-found: warn
+          retention-days: 14
+          compression-level: 0
+
+      - name: Persist reusable Linux editor runtime checkpoint
+        if: always() && steps.host-editor.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue419-linux-editor-runtime-checkpoint
+          path: |
+            ${{ runner.temp }}/ue419/Engine/Engine/Binaries/Linux/
+            ${{ runner.temp }}/ue419/Engine/Engine/Plugins/**/Binaries/Linux/
+            Binaries/Linux/
           if-no-files-found: warn
           retention-days: 14
           compression-level: 0
