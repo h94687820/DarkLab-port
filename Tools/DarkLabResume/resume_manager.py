@@ -265,11 +265,14 @@ class ResumeStore:
 
     def fail(self, run_id: str, task: str, unit: str, error: str) -> None:
         with self.db:
-            self.db.execute(
+            cursor = self.db.execute(
                 """UPDATE units SET status='failed',error=?,updated_at=?
-                   WHERE run_id=? AND task=? AND unit=?""",
+                   WHERE run_id=? AND task=? AND unit=?
+                     AND status IN ('running','analyzing','repairing','retrying')""",
                 (error[:8000], time.time(), run_id, task, unit),
             )
+            if cursor.rowcount != 1:
+                raise RuntimeError("Only an active unit can be marked failed")
 
     def status(self, run_id: str) -> list[dict]:
         rows = self.db.execute(
