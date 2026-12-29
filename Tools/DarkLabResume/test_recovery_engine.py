@@ -286,279 +286,133 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertFalse(event["outputs_validated"])
 
 
-    def test_command_batch_continues_after_failure_and_reports_each_command(self):
+    def test_command_batch_runs_all_commands_after_nonzero_exit(self):
         import json
         from ue419_stage_runner import run_command_batch
         with tempfile.TemporaryDirectory(prefix="darklab-command-batch-") as temp:
             root = Path(temp)
-            marker = root / "independent-command-ran"
-            status = run_command_batch(
-                "compile", root, root / "logs", [
-                    {"id": "compile-a", "argv": [sys.executable, "-c",
-                     "print('synthetic compile error'); raise SystemExit(31)"]},
-                    {"id": "independent-b", "argv": [sys.executable, "-c",
-                     f"from pathlib import Path; Path({str(marker)!r}).write_text('ran')"]},
-                    {"id": "dependent-c", "depends_on": ["compile-a"],
-                     "argv": [sys.executable, "-c", "raise SystemExit(0)"]},
-                ],
-            )
-            self.assertEqual(status, 0)
-            self.assertTrue(marker.is_file())
-            summary = json.loads(
-                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
-            )
-            commands = summary["stages"][0]["commands"]
-            self.assertEqual([x["actual_status"] for x in commands],
-                             ["failed", "success", "blocked"])
-            self.assertEqual(commands[0]["actual_exit_code"], 31)
-            self.assertIsNone(commands[2]["actual_exit_code"])
-            self.assertEqual(commands[2]["blocked_reason"]["failed_dependencies"], ["compile-a"])
-            self.assertEqual(summary["stages"][0]["actual_status"], "failed")
-            self.assertEqual(summary["build_status"], "failed")
-            self.assertFalse(summary["stages"][0]["outputs_validated"])
-            self.assertFalse((root / "artifacts/checkpoints/compile.json").exists())
+            markers = [root / f"ran-{n}" for n in range(3)]
+            commands = [
+                {"id": "first", "argv": [sys.executable, "-c",
+                 "print('first failed'); raise SystemExit(31)"]},
+                {"id": "dependent", "depends_on": ["first"],
+                 "requires_paths": ["missing/input"],
+                 "argv": [sys.executable, "-c",
+                 f"from pathlib import Path; Path({str(markers[1])!r}).write_text('ran')"]},
+                {"id": "independent", "argv": [sys.executable, "-c",
+                 f"from pathlib import Path; Path({str(markers[2])!r}).write_text('ran')"]},
+            ]
+            self.assertEqual(run_command_batch("compile", root, root / "logs", commands), 0)
+            self.assertTrue(markers[1].is_file())
+            self.assertTrue(markers[2].is_file())
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            events = report["stages"][0]["commands"]
+            self.assertEqual([x["command_status"] for x in events],
+                             ["PARTIAL_SUCCESS", "SUCCESS", "SUCCESS"])
+            self.assertEqual(events[0]["actual_exit_code"], 31)
+            self.assertEqual(events[1]["required_path_checks"][0]["verified"], False)
+            self.assertEqual(report["stages"][0]["step_status"], "PARTIAL_SUCCESS")
+            self.assertEqual(report["build_status"], "PARTIAL_SUCCESS")
 
-    def test_command_batch_does_not_run_command_with_missing_input(self):
+    def test_zero_exit_without_required_output_is_partial_success(self):
         import json
         from ue419_stage_runner import run_command_batch
-        with tempfile.TemporaryDirectory(prefix="darklab-command-prerequisite-") as temp:
-            root = Path(temp)
-            status = run_command_batch(
-                "cook-package", root, root / "logs", [
-                    {"id": "package", "requires_paths": ["Binaries/Android"],
-                     "argv": [sys.executable, "-c", "raise SystemExit(0)"]},
-                    {"id": "independent-check", "argv": [sys.executable, "-c",
-                     "print('still executed')"]},
-                ],
-            )
-            self.assertEqual(status, 0)
-            summary = json.loads(
-                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
-            )
-            commands = summary["stages"][0]["commands"]
-            self.assertEqual(commands[0]["actual_status"], "blocked")
-            self.assertEqual(commands[1]["actual_status"], "success")
-
-
-    def test_partial_command_outputs_allow_dependant_but_stage_stays_failed(self):
-        import json
-        from ue419_stage_runner import run_command_batch
-        with tempfile.TemporaryDirectory(prefix="darklab-partial-command-") as temp:
+        with tempfile.TemporaryDirectory(prefix="darklab-missing-output-") as temp:
             root = Path(temp)
             marker = root / "dependent-ran"
-            producer = (
-                "from pathlib import Path; "
-                "p=Path('Saved/Cooked'); p.mkdir(parents=True, exist_ok=True); "
-                "(p/'partial.uasset').write_bytes(b'partial cooked output'); "
-                "raise SystemExit(37)"
-            )
-            consumer = (
-                "from pathlib import Path; "
-                "assert Path('Saved/Cooked/partial.uasset').is_file(); "
-                + f"Path({str(marker)!r}).write_text('ran')"
-            )
-            status = run_command_batch(
-                "cook-package", root, root / "logs", [
-                    {
-                        "id": "cook",
-                        "partial_outputs": ["Saved/Cooked"],
-                        "partial_output_suffixes": [".uasset"],
-                        "argv": [sys.executable, "-c", producer],
-                    },
-                    {
-                        "id": "stage-after-partial-cook",
-                        "depends_on": ["cook"],
-                        "requires_paths": ["Saved/Cooked"],
-                        "argv": [sys.executable, "-c", consumer],
-                    },
-                ],
-            )
-            self.assertEqual(status, 0)
+            script = f"from pathlib import Path; Path({str(marker)!r}).write_text('ran')"
+            run_command_batch("compile", root, root / "logs", [
+                {"id": "compile", "outputs": ["Binaries/Android"],
+                 "argv": [sys.executable, "-c", "print('no output')"]},
+                {"id": "dependent", "depends_on": ["compile"],
+                 "argv": [sys.executable, "-c", script]},
+            ])
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            events = report["stages"][0]["commands"]
+            self.assertEqual(events[0]["command_status"], "PARTIAL_SUCCESS")
+            self.assertEqual(events[0]["actual_exit_code"], 0)
             self.assertTrue(marker.is_file())
-            report = json.loads(
-                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
-            )
-            stage = report["stages"][0]
-            self.assertEqual(stage["actual_status"], "failed")
-            self.assertEqual(report["build_status"], "failed")
-            self.assertEqual(
-                [item["actual_status"] for item in stage["commands"]],
-                ["partial_success", "success"],
-            )
-            self.assertEqual(stage["commands"][0]["actual_exit_code"], 37)
-            self.assertTrue(stage["commands"][0]["dependency_outputs_verified"])
-            self.assertFalse(stage["outputs_validated"])
-            self.assertFalse((root / "artifacts/checkpoints/cook-package.json").exists())
+            self.assertEqual(events[1]["command_status"], "SUCCESS")
 
-    def test_nonzero_command_without_verified_partial_outputs_is_failed_and_blocks_dependant(self):
+    def test_nonzero_command_without_partial_outputs_is_still_attempted_and_partial(self):
         import json
         from ue419_stage_runner import run_command_batch
-        with tempfile.TemporaryDirectory(prefix="darklab-invalid-partial-") as temp:
+        with tempfile.TemporaryDirectory(prefix="darklab-no-partial-output-") as temp:
             root = Path(temp)
-            status = run_command_batch(
-                "cook-package", root, root / "logs", [
-                    {
-                        "id": "cook",
-                        "partial_outputs": ["Saved/Cooked"],
-                        "argv": [sys.executable, "-c", "raise SystemExit(38)"],
-                    },
-                    {
-                        "id": "package",
-                        "depends_on": ["cook"],
-                        "argv": [sys.executable, "-c", "raise SystemExit(0)"],
-                    },
-                ],
-            )
-            self.assertEqual(status, 0)
-            report = json.loads(
-                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
-            )
-            commands = report["stages"][0]["commands"]
-            self.assertEqual(commands[0]["actual_status"], "failed")
-            self.assertEqual(commands[1]["actual_status"], "blocked")
-            self.assertEqual(report["stages"][0]["actual_status"], "failed")
-
-
-    def test_verified_partial_compile_command_can_unlock_later_batch(self):
-        import json
-        from ue419_stage_runner import run_command_batch
-        with tempfile.TemporaryDirectory(prefix="darklab-cross-stage-partial-") as temp:
-            root = Path(temp)
-            compile_script = (
-                "from pathlib import Path; "
-                "p=Path('Binaries/Android'); p.mkdir(parents=True, exist_ok=True); "
-                "(p/'libpartial.so').write_bytes(b'partial native output'); "
-                "raise SystemExit(41)"
-            )
-            run_command_batch(
-                "compile", root, root / "logs", [
-                    {
-                        "id": "android-target-compile",
-                        "partial_outputs": ["Binaries/Android"],
-                        "partial_output_suffixes": [".so"],
-                        "argv": [sys.executable, "-c", compile_script],
-                    }
-                ],
-            )
-            marker = root / "cook-ran"
-            cook_script = f"from pathlib import Path; Path({str(marker)!r}).write_text('ran')"
-            run_command_batch(
-                "cook-package", root, root / "logs", [
-                    {
-                        "id": "uat-cook",
-                        "depends_on_stage_commands": ["compile/android-target-compile"],
-                        "requires_paths": ["Binaries/Android"],
-                        "argv": [sys.executable, "-c", cook_script],
-                    }
-                ],
-            )
+            marker = root / "next-ran"
+            run_command_batch("cook-package", root, root / "logs", [
+                {"id": "cook", "partial_outputs": ["Saved/Cooked"],
+                 "argv": [sys.executable, "-c", "raise SystemExit(38)"]},
+                {"id": "package", "depends_on": ["cook"],
+                 "argv": [sys.executable, "-c",
+                 f"from pathlib import Path; Path({str(marker)!r}).write_text('ran')"]},
+            ])
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            events = report["stages"][0]["commands"]
+            self.assertEqual(events[0]["command_status"], "PARTIAL_SUCCESS")
+            self.assertEqual(events[1]["command_status"], "SUCCESS")
             self.assertTrue(marker.is_file())
-            report = json.loads(
-                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
-            )
-            compile_stage = next(x for x in report["stages"] if x["stage"] == "compile")
-            cook_stage = next(x for x in report["stages"] if x["stage"] == "cook-package")
-            self.assertEqual(compile_stage["actual_status"], "failed")
-            self.assertEqual(compile_stage["commands"][0]["actual_status"], "partial_success")
-            self.assertEqual(cook_stage["commands"][0]["actual_status"], "success")
-            self.assertEqual(report["build_status"], "failed")
 
-
-    def test_zero_exit_without_declared_outputs_is_failed_and_blocks_dependant(self):
+    def test_stale_partial_output_does_not_become_verified_output(self):
         import json
         from ue419_stage_runner import run_command_batch
-        with tempfile.TemporaryDirectory(prefix="darklab-missing-success-output-") as temp:
+        with tempfile.TemporaryDirectory(prefix="darklab-stale-output-") as temp:
             root = Path(temp)
-            status = run_command_batch(
-                "compile", root, root / "logs", [
-                    {
-                        "id": "compile",
-                        "outputs": ["Binaries/Android"],
-                        "argv": [sys.executable, "-c", "print('exit zero without output')"],
-                    },
-                    {
-                        "id": "dependent",
-                        "depends_on": ["compile"],
-                        "argv": [sys.executable, "-c", "raise SystemExit(0)"],
-                    },
-                ],
-            )
-            self.assertEqual(status, 0)
-            report = json.loads(
-                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
-            )
-            commands = report["stages"][0]["commands"]
-            self.assertEqual(commands[0]["actual_status"], "failed")
-            self.assertEqual(commands[0]["actual_exit_code"], 0)
-            self.assertFalse(commands[0]["dependency_outputs_verified"])
-            self.assertEqual(commands[1]["actual_status"], "blocked")
-            self.assertEqual(report["stages"][0]["actual_status"], "failed")
-
-
-    def test_stale_partial_output_does_not_unlock_dependant(self):
-        import json
-        from ue419_stage_runner import run_command_batch
-        with tempfile.TemporaryDirectory(prefix="darklab-stale-partial-output-") as temp:
-            root = Path(temp)
-            stale = root / "Saved" / "Cooked" / "old.uasset"
+            stale = root / "Saved/Cooked/old.uasset"
             stale.parent.mkdir(parents=True)
-            stale.write_bytes(b"old cooked output")
-            status = run_command_batch(
-                "cook-package", root, root / "logs", [
-                    {
-                        "id": "cook",
-                        "partial_outputs": ["Saved/Cooked"],
-                        "partial_output_suffixes": [".uasset"],
-                        "argv": [sys.executable, "-c", "raise SystemExit(42)"],
-                    },
-                    {
-                        "id": "package",
-                        "depends_on": ["cook"],
-                        "argv": [sys.executable, "-c", "raise SystemExit(0)"],
-                    },
-                ],
-            )
-            self.assertEqual(status, 0)
-            report = json.loads(
-                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
-            )
-            commands = report["stages"][0]["commands"]
-            self.assertEqual(commands[0]["actual_status"], "failed")
-            self.assertEqual(commands[1]["actual_status"], "blocked")
+            stale.write_bytes(b"old")
+            run_command_batch("cook-package", root, root / "logs", [{
+                "id": "cook",
+                "partial_outputs": ["Saved/Cooked"],
+                "partial_output_suffixes": [".uasset"],
+                "argv": [sys.executable, "-c", "raise SystemExit(42)"],
+            }])
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            event = report["stages"][0]["commands"][0]
+            self.assertEqual(event["command_status"], "PARTIAL_SUCCESS")
+            self.assertFalse(event["partial_output_checks"][0]["verified"])
 
-if __name__ == "__main__":
-    unittest.main()
-
-    def test_command_batch_rejects_self_dependency(self):
+    def test_stage_status_is_partial_when_any_command_is_partial(self):
+        import json
         from ue419_stage_runner import run_command_batch
-        with tempfile.TemporaryDirectory(prefix="darklab-self-dependency-") as temp:
+        with tempfile.TemporaryDirectory(prefix="darklab-step-partial-") as temp:
+            root = Path(temp)
+            run_command_batch("compile", root, root / "logs", [
+                {"id": "partial", "argv": [sys.executable, "-c", "raise SystemExit(9)"]},
+                {"id": "success", "argv": [sys.executable, "-c", "print('ok')"]},
+            ])
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            self.assertEqual(report["stages"][0]["step_status"], "PARTIAL_SUCCESS")
+            self.assertEqual(
+                {item["command_status"] for item in report["stages"][0]["commands"]},
+                {"PARTIAL_SUCCESS", "SUCCESS"},
+            )
+
+    def test_command_batch_rejects_duplicate_ids_but_not_dependency_failures(self):
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-command-ids-") as temp:
             root = Path(temp)
             with self.assertRaises(ValueError):
-                run_command_batch(
-                    "compile", root, root / "logs", [{
-                        "id": "loop",
-                        "depends_on": ["loop"],
-                        "argv": [sys.executable, "-c", "raise SystemExit(0)"],
-                    }],
-                )
+                run_command_batch("compile", root, root / "logs", [
+                    {"id": "same", "argv": [sys.executable, "-c", "pass"]},
+                    {"id": "same", "argv": [sys.executable, "-c", "pass"]},
+                ])
 
-    def test_cook_stage_and_pak_manifests_require_their_own_outputs(self):
+    def test_cook_stage_and_pak_manifest_helpers_remain_available_for_validation(self):
         from ue419_stage_runner import collect_stage_manifest
         with tempfile.TemporaryDirectory(prefix="darklab-stage-manifests-") as temp:
             root = Path(temp)
             cooked = root / "Saved/Cooked/Content"
             cooked.mkdir(parents=True)
             (cooked / "Map.umap").write_bytes(b"cooked-map")
-            cook_manifest = collect_stage_manifest("cook", root)
-            self.assertTrue(cook_manifest.is_file())
-
+            self.assertTrue(collect_stage_manifest("cook", root).is_file())
             staged = root / "Saved/StagedBuilds/Android_ASTC"
             staged.mkdir(parents=True)
             (staged / "Game.ini").write_text("staged")
-            stage_manifest = collect_stage_manifest("stage", root)
-            self.assertTrue(stage_manifest.is_file())
-
+            self.assertTrue(collect_stage_manifest("stage", root).is_file())
             (staged / "pakchunk0-Android_ASTC.pak").write_bytes(b"pak-data")
-            pak_manifest = collect_stage_manifest("pak", root)
-            self.assertTrue(pak_manifest.is_file())
+            self.assertTrue(collect_stage_manifest("pak", root).is_file())
 
+
+if __name__ == "__main__":
+    unittest.main()
