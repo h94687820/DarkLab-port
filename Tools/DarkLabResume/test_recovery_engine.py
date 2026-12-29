@@ -247,5 +247,43 @@ class RecoveryIntegrationTests(unittest.TestCase):
                 store.db.close()
 
 
+
+    def test_diagnostic_continuation_returns_success_but_preserves_real_failure(self):
+        import json
+        from ue419_stage_runner import run_stage_diagnostic
+        with tempfile.TemporaryDirectory(prefix="darklab-diagnostic-continue-") as temp:
+            root = Path(temp)
+            logs = root / "logs"
+            status = run_stage_diagnostic(
+                "compile", root, logs,
+                [sys.executable, "-c", "print('synthetic compiler error'); raise SystemExit(23)"],
+            )
+            self.assertEqual(status, 0)
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            event = report["stages"][0]
+            self.assertEqual(event["actual_status"], "partial_success")
+            self.assertEqual(event["actual_exit_code"], 23)
+            self.assertEqual(event["workflow_status"], "continued")
+            self.assertFalse(event["outputs_validated"])
+            self.assertIn("synthetic compiler error", (logs / "compile-diagnostic.log").read_text())
+            self.assertFalse((root / "artifacts/checkpoints/compile.json").exists())
+
+    def test_diagnostic_success_without_valid_outputs_is_still_partial(self):
+        import json
+        from ue419_stage_runner import run_stage_diagnostic
+        with tempfile.TemporaryDirectory(prefix="darklab-diagnostic-validation-") as temp:
+            root = Path(temp)
+            status = run_stage_diagnostic(
+                "compile", root, root / "logs",
+                [sys.executable, "-c", "print('command exited zero but produced no build outputs')"],
+            )
+            self.assertEqual(status, 0)
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            event = report["stages"][0]
+            self.assertEqual(event["actual_status"], "partial_success")
+            self.assertEqual(event["actual_exit_code"], 0)
+            self.assertIsNotNone(event["validation_error"])
+            self.assertFalse(event["outputs_validated"])
+
 if __name__ == "__main__":
     unittest.main()
