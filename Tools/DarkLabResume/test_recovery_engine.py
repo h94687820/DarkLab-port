@@ -268,7 +268,7 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertIn("synthetic compiler error", (logs / "compile-diagnostic.log").read_text())
             self.assertFalse((root / "artifacts/checkpoints/compile.json").exists())
 
-    def test_diagnostic_success_without_valid_outputs_marks_stage_failed(self):
+    def test_diagnostic_success_without_valid_outputs_marks_stage_partial_success(self):
         import json
         from ue419_stage_runner import run_stage_diagnostic
         with tempfile.TemporaryDirectory(prefix="darklab-diagnostic-validation-") as temp:
