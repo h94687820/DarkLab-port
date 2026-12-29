@@ -268,79 +268,46 @@ Scope boundary: this is stage-level continuation. It does not continue inside a 
 No GitHub Actions workflow, build, UBT, UAT/Cook, Gradle, or APK test was dispatched or executed as part of this change. The synthetic tests are authored but not run.
 
 
-## 15. Per-command diagnostic continuation — 2026-12-29
+## 15. Full-workflow diagnostic continuation — 2026-12-29
 
-The production candidate workflow now has a command-batch adapter for the Compile and Cook/Package stages.
+This section supersedes the earlier sections 15–17 wherever they describe dependency-blocking command outcomes or independent Cook/Stage/Pak/Package UAT invocations.
 
-- Each declared command has a stable command_id, its own argv, real exit code, status, timestamps, log path, log SHA-256, and log size.
-- A failed command does not stop later independent commands in the same batch.
-- Each command has its own status: success, partial_success, failed, or blocked.
-- A zero-exit command is success only when every declared outputs path is present and non-empty. A non-zero command is partial_success only when its declared partial_outputs are verified as non-empty files or directories created during that command inside the workspace.
-- A dependent command may proceed after success or verified partial_success, provided its required paths are also present and non-empty.
-- A dependent command is blocked after failed/blocked dependencies or missing/empty required paths.
-- The adapter returns zero to GitHub Actions only as a continuation signal. The report retains each command's real exit code and result.
-- The enclosing stage is success only when every command exits zero and the stage output manifest validates. Any failed, partial_success, or blocked command makes the stage failed; stages never use partial_success.
-- The final workflow gate reports a failed build after diagnostics and artifact preservation if any required stage is not fully successful.
-- The previous stage manifest is invalidated before a new diagnostic batch, preventing stale output evidence from being reused.
-- Compile currently separates the Clang preflight from the Android target Build.sh invocation.
-- UAT is split into a Cook invocation and a dependent Stage/Pak/Package invocation. Stage/Pak/Package is blocked when Cook fails without verified partial outputs; it may continue after Cook partial_success only when the declared cooked asset outputs pass freshness/type validation. Independent workflow work and diagnostics continue either way.
+### Command result contract
 
-Important boundary:
-- Build.sh remains one compiler command. If UBT/Build.sh internally aborts, this wrapper cannot continue individual translation units that UBT did not expose as independent invocations.
-- Stage/Pak/Package remains one UAT command. This is intentionally not represented as three independently resumable commands because their internal dependencies and UE 4.19 output hand-off have not been proven safe.
-- No per-asset Cook resume or arbitrary mid-process continuation is claimed.
-- The workflow's earlier toolchain installation and engine dependency acquisition steps are still prerequisite steps; this command-batch change does not magically make a missing toolchain usable. Their failures must still be diagnosed from their own logs.
-- The new synthetic tests are authored but have not been run. No GitHub Actions workflow or Unreal build was dispatched during this change.
+Every command attempted by the production command-batch adapter has exactly one command status:
 
+- SUCCESS: the command exits with code zero and all declared required outputs validate.
+- PARTIAL_SUCCESS: the command was attempted but its exit code was non-zero, or one or more declared outputs could not be validated.
 
-## 16. Command partial success versus stage result — 2026-12-29
+There are no FAILED or BLOCKED command statuses. The real exit code is always retained. A command that cannot launch is still recorded as PARTIAL_SUCCESS with launch error details and exit code 127.
 
-The command-batch contract was tightened to distinguish execution continuation from build success:
+A command's dependency declarations and required input paths are diagnostic metadata only. They never suppress a later command in the same batch. Missing inputs are recorded in required_path_checks; the command is still launched so its own toolchain/runtime can produce the relevant diagnostic. A dependent command is not automatically considered successful merely because it ran: its own exit code and output checks determine its status.
 
-- success: command exit code is zero.
-- partial_success: command exit code is non-zero, but every explicitly declared partial_outputs path exists, stays inside the workspace, and contains a non-empty file.
-- failed: command exit code is non-zero and its declared partial outputs cannot be verified.
-- blocked: a dependency did not produce success or verified partial success, or a required input path is missing/empty.
+The enclosing step is SUCCESS only when every command is SUCCESS and the step's output manifest validates. Otherwise it is PARTIAL_SUCCESS. The final build report follows the same distinction and never upgrades a partial result to success. The wrapper's zero exit code is only a continuation signal for GitHub Actions; it is not a build-success signal.
 
-A command with verified partial outputs is eligible to satisfy a dependency, including a dependency declared in a later batch/stage. The runner reads the prior diagnostic summary and accepts only a source command recorded as success or verified partial_success. This allows later work to continue from usable outputs without rewriting the command's real result as success.
+### Unreal build boundaries
 
-Partial output verification also rejects stale files: at least one non-empty file under each declared partial output must have been modified during the current command. Optional suffix filters restrict accepted files to expected native or cooked asset types. A leftover directory from an earlier workflow run cannot by itself turn a failed command into partial_success.
+- Android target compilation through Build.sh remains one command. The wrapper does not claim to continue translation units that UBT itself did not expose as independent invocations.
+- UE 4.19 BuildCookRun now runs Cook, Stage, Pak and Package as one invocation. The workflow no longer splits these operations into separate UAT calls or depends on unproven skip-switch hand-offs.
+- No per-asset Cook resume or arbitrary mid-process UAT continuation is claimed. If BuildCookRun aborts, its command status is PARTIAL_SUCCESS; the other independent workflow steps and diagnostics still get their opportunity to run.
+- The final APK manifest validation remains authoritative. A zero exit code without a validated APK, correct package ID, ZIP alignment, ARMv7/ARM64 native libraries and embedded cooked payload cannot make the enclosing step SUCCESS.
 
-The enclosing stage has only success or failed as its build result. It is success only when every required command has exit code zero and the stage's final output manifest validates. A single partial_success, failed, or blocked command makes the stage failed. The wrapper's zero exit code remains a continuation-only signal for GitHub Actions and must never be interpreted as a successful build.
+### Workflow-level continuation
 
-The production workflow now declares:
-- Android target compile partial output: Binaries/Android.
-- UAT Cook partial output: Saved/Cooked, restricted to cooked asset file types.
-- UAT Stage/Pak/Package partial output: Saved/StagedBuilds, restricted to APK/PAK/OBB payloads.
+The production workflow now marks the later setup, compile, editor, UAT, artifact-preservation and final-report steps with if: always() where appropriate. This prevents a failed earlier GitHub Actions step from automatically skipping every later step. Their individual Actions outcomes are included in the final preparation report where tracked.
 
-These are eligibility checks for downstream diagnostic continuation, not proof that the final APK is valid. The existing APK manifest validation and final workflow gate remain authoritative.
+This does not mean a shell script that contains set -e can continue line-by-line after its first failing shell command. Such a multi-command setup script can still stop internally; it is recorded as a failed Actions step, and later workflow steps are still attempted. Full command-by-command continuation inside every toolchain installation shell block remains a separate implementation gap and must not be described as complete. The command-batch adapter provides the strict two-status contract for commands that it owns.
 
-Synthetic tests cover:
-- a non-zero command with verified partial output allowing its dependent command to run while the enclosing stage remains failed;
-- a non-zero command without verified partial output blocking its dependent command;
-- independent commands continuing after another command fails.
+### Validation state
 
-The updated tests have been authored but must be executed before this behavior is considered runtime-verified. The production workflow has not yet been dispatched.
-## 17. Independent UE 4.19 Android production stages — 2026-12-29
+The synthetic test suite has been rewritten to cover:
+- non-zero command becomes PARTIAL_SUCCESS;
+- a dependent command still runs after its predecessor returns non-zero;
+- missing required paths are recorded but do not block execution;
+- independent later commands run;
+- zero exit with missing declared outputs becomes PARTIAL_SUCCESS;
+- stale partial outputs are not accepted as fresh verified outputs;
+- any partial command makes the enclosing step PARTIAL_SUCCESS;
+- command IDs remain unique.
 
-The production candidate workflow now represents the packaging path as separate dependent diagnostic stages:
-
-1. `compile`: Clang preflight followed by the Android target `Build.sh` invocation.
-2. `uat-preflight`: runs this exact engine's `BuildCookRun -Help` and requires the independent stage switches before downstream work is allowed.
-3. `cook`: UAT `BuildCookRun -cook`; validates non-empty `Saved/Cooked` outputs.
-4. `stage`: UAT `BuildCookRun -skipcook -stage -skippackage`; validates non-empty `Saved/StagedBuilds` outputs. It deliberately does not pass `-skippak`, because that switch means to reuse an already-built pak.
-5. `pak`: UAT `BuildCookRun -skipcook -skipstage -pak -skippackage`; validates that a non-empty `.pak` exists in the staged tree.
-6. `package`: UAT `BuildCookRun -skipcook -skipstage -skippak -package`; validates the resulting APK's package ID, ZIP alignment, ARMv7 and ARM64 UE libraries, and embedded cooked payload before writing the final APK artifact.
-
-The UAT preflight records the exact UE 4.19 help output and fails closed if a required switch is absent. Each stage is a separate command batch and writes its own checkpoint manifest and command event records. Downstream stages reference the exact upstream stage/command identifier. A verified partial result can permit downstream diagnostics to proceed, but the failed upstream stage remains failed and the final build gate remains red.
-
-The stage split uses BuildCookRun's stage-selection/skip switches. It is a diagnostic decomposition, not a claim that Unreal's internal operations are resumable at arbitrary points. The exact behavior of the UE 4.19 AutomationTool build must still be confirmed by its own `BuildCookRun -Help` output and by a production run; a synthetic test cannot prove UAT's filesystem hand-off.
-
-The final APK artifact gate now requires `artifacts/checkpoints/package.json`, not the retired combined `cook-package.json`.
-
-Synthetic regression coverage was added for:
-- rejecting a command's self-dependency;
-- independent Cook, Stage and Pak output-manifest validation;
-- the existing success/partial_success/failed/blocked dependency and continuation cases.
-
-The tests and workflow have not been executed as part of this edit. Do not call the production workflow complete or passing until Python syntax checks, the full isolated unit suite, YAML validation, and a manually dispatched UE 4.19 run have been inspected. This edit did not dispatch GitHub Actions or invoke Unreal.
+These tests are authored but have not yet been executed in this edit. The workflow has not been dispatched, and no Unreal build, UBT, UAT/Cook, Gradle or APK test has been run. Python syntax, unit tests and YAML validation still need to be run locally before this branch can be called ready for the user's next manual workflow experiment.
