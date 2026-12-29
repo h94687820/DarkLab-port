@@ -149,7 +149,7 @@ def collect_stage_manifest(stage: str, workspace: Path) -> Path:
             import shutil
             shutil.copy2(apk, artifact_apk)
         candidates = [artifact_apk] + staged_payload
-    elif stage in ("host-editor-build", "host-editor-smoke"):
+    elif stage in ("host-editor-build", "host-editor-smoke", "uat-preflight"):
         marker = workspace / "artifacts/checkpoints/markers" / f"{stage}.ok"
         if not marker.is_file() or marker.stat().st_size <= 0:
             raise RuntimeError(f"Host editor verification marker is missing: {marker}")
@@ -614,20 +614,20 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="mode", required=True)
     run = sub.add_parser("run")
-    run.add_argument("--stage", choices=("compile", "cook", "stage", "pak", "package", "host-editor-build", "host-editor-smoke", "cook-package"), required=True)
+    run.add_argument("--stage", choices=("compile", "cook", "stage", "pak", "package", "host-editor-build", "host-editor-smoke", "uat-preflight", "cook-package"), required=True)
     run.add_argument("--workspace", type=Path, default=ROOT)
     run.add_argument("--state-dir", type=Path, default=ROOT / ".darklab-resume")
     run.add_argument("--log-dir", type=Path, default=ROOT / ".darklab-resume/logs")
     run.add_argument("--max-retries", type=int, default=2)
     run.add_argument("--diagnostic-continuation", action="store_true")
     batch = sub.add_parser("batch")
-    batch.add_argument("--stage", choices=("compile", "cook", "stage", "pak", "package", "host-editor-build", "host-editor-smoke", "cook-package"), required=True)
+    batch.add_argument("--stage", choices=("compile", "cook", "stage", "pak", "package", "host-editor-build", "host-editor-smoke", "uat-preflight", "cook-package"), required=True)
     batch.add_argument("--workspace", type=Path, default=ROOT)
     batch.add_argument("--log-dir", type=Path, default=ROOT / ".darklab-resume/logs")
     batch.add_argument("--command", action="append", required=True,
                        help="JSON object with id, argv, optional depends_on/requires_paths/cwd")
     manifest = sub.add_parser("manifest")
-    manifest.add_argument("--stage", choices=("compile", "cook", "stage", "pak", "package", "host-editor-build", "host-editor-smoke", "cook-package"), required=True)
+    manifest.add_argument("--stage", choices=("compile", "cook", "stage", "pak", "package", "host-editor-build", "host-editor-smoke", "uat-preflight", "cook-package"), required=True)
     manifest.add_argument("--workspace", type=Path, default=ROOT)
     args, remainder = parser.parse_known_args()
     if args.mode == "manifest":
