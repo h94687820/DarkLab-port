@@ -416,6 +416,33 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertTrue(marker.is_file())
             self.assertEqual(report["stages"][0]["step_status"], "PARTIAL_SUCCESS")
 
+    def test_invalid_json_command_entry_does_not_stop_later_cli_entries(self):
+        import json
+        from unittest.mock import patch
+        from ue419_stage_runner import main
+        with tempfile.TemporaryDirectory(prefix="darklab-invalid-json-") as temp:
+            root = Path(temp)
+            marker = root / "valid-command-ran"
+            valid = json.dumps({
+                "id": "valid-after-invalid-json",
+                "argv": [sys.executable, "-c",
+                         f"from pathlib import Path; Path({str(marker)!r}).write_text('ran')"],
+            })
+            argv = [
+                "ue419_stage_runner.py", "batch", "--stage", "compile",
+                "--workspace", str(root), "--log-dir", str(root / "logs"),
+                "--command", "{not valid json",
+                "--command", valid,
+            ]
+            with patch.object(sys, "argv", argv):
+                self.assertEqual(main(), 0)
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            events = report["stages"][0]["commands"]
+            self.assertEqual(events[0]["command_status"], "PARTIAL_SUCCESS")
+            self.assertFalse(events[0]["execution_attempted"])
+            self.assertEqual(events[1]["command_status"], "SUCCESS")
+            self.assertTrue(marker.is_file())
+
     def test_invalid_command_specification_does_not_stop_later_commands(self):
         import json
         from ue419_stage_runner import run_command_batch
