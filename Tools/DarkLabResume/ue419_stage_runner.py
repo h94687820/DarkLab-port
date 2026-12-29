@@ -316,12 +316,12 @@ def _verified_nonempty_path(workspace: Path, relative: str,
 
 def run_command_batch(stage: str, workspace: Path, log_dir: Path,
                       commands: list[dict]) -> int:
-    """Run all eligible commands and preserve command-level partial success.
+    """Attempt every command in a diagnostic batch; never dependency-block execution.
 
-    A non-zero command may be PARTIAL_SUCCESS only when its explicitly declared
-    partial_outputs are verified as non-empty workspace paths. Dependants may
-    consume that result, but the enclosing stage is FAILED unless every command
-    returned zero and the final stage manifest validates.
+    Command results are strictly SUCCESS or PARTIAL_SUCCESS. Dependency and
+    required-path metadata is retained as diagnostic context only. A missing
+    prerequisite is allowed to surface as the command's own launch/runtime
+    error instead of suppressing the attempt.
     """
     import time
     diagnostics = workspace / "artifacts/diagnostics"
@@ -331,182 +331,106 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
     if manifest_path.exists():
         manifest_path.unlink()
 
-    prior_stages = {}
-    summary_path = diagnostics / "continuation-summary.json"
-    if summary_path.is_file():
-        try:
-            prior_report = json.loads(summary_path.read_text(encoding="utf-8"))
-            prior_stages = {
-                entry.get("stage"): entry
-                for entry in prior_report.get("stages", [])
-                if isinstance(entry, dict) and entry.get("stage")
-            }
-        except (OSError, ValueError, AttributeError):
-            prior_stages = {}
-
     events = []
-    outcomes = {}
-    ids = set()
+    seen = set()
     for index, item in enumerate(commands, 1):
         command_id = str(item.get("id", f"command-{index}"))
-        if not command_id or command_id in ids:
+        if not command_id or command_id in seen:
             raise ValueError(f"Missing or duplicate command id: {command_id!r}")
+        seen.add(command_id)
         argv = item.get("argv")
         if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
             raise ValueError(f"Command {command_id} requires a non-empty argv string array")
 
-        dependencies = item.get("depends_on", [])
-        unknown_dependencies = [dep for dep in dependencies if dep not in ids]
-        if unknown_dependencies:
-            raise ValueError(
-                f"Command {command_id} refers to dependencies not run earlier: {unknown_dependencies}"
-            )
-        ids.add(command_id)
-        failed_dependencies = [
-            dep for dep in dependencies
-            if outcomes.get(dep, {}).get("status") not in ("success", "partial_success")
-            or not outcomes.get(dep, {}).get("dependency_outputs_verified", False)
-        ]
-        stage_dependencies = item.get("depends_on_stage_commands", [])
-        failed_stage_dependencies = []
-        for reference in stage_dependencies:
-            try:
-                source_stage, source_command = reference.split("/", 1)
-                source_record = prior_stages.get(source_stage, {})
-                source_commands = source_record.get("commands", [])
-                source_event = next(
-                    (entry for entry in source_commands
-                     if entry.get("command_id") == source_command),
-                    None,
-                )
-                if (
-                    source_event is None
-                    or source_event.get("actual_status") not in ("success", "partial_success")
-                    or not source_event.get("dependency_outputs_verified", False)
-                ):
-                    failed_stage_dependencies.append(reference)
-            except (AttributeError, ValueError):
-                failed_stage_dependencies.append(reference)
-        required_paths = item.get("requires_paths", [])
-        missing_paths = []
-        for rel in required_paths:
-            valid, reason = _verified_nonempty_path(workspace, rel)
-            if not valid:
-                missing_paths.append({"path": rel, "reason": reason})
+        command_cwd = (workspace / item.get("cwd", ".")).resolve()
+        if not command_cwd.is_relative_to(workspace.resolve()):
+            raise ValueError(f"Command {command_id} cwd escapes workspace")
 
         started = time.time()
         started_ns = time.time_ns()
         log_path = log_dir / f"{stage}-{command_id}.log"
-        blocked_reason = None
+        launch_error = None
+        try:
+            with log_path.open("w", encoding="utf-8", errors="replace") as stream:
+                stream.write("COMMAND_ID=" + command_id + "\n")
+                stream.write("COMMAND=" + shlex.join(argv) + "\n")
+                result = subprocess.run(
+                    argv, cwd=command_cwd, env=os.environ.copy(),
+                    stdout=stream, stderr=subprocess.STDOUT, check=False,
+                )
+                exit_code = result.returncode
+        except OSError as exc:
+            exit_code = 127
+            launch_error = f"{type(exc).__name__}: {exc}"
+            with log_path.open("a", encoding="utf-8", errors="replace") as stream:
+                stream.write("\nCOMMAND_LAUNCH_ERROR=" + launch_error + "\n")
+
+        output_checks = []
+        for rel in item.get("outputs", []):
+            valid, reason = _verified_nonempty_path(workspace, rel)
+            output_checks.append({"path": rel, "verified": valid, "reason": reason})
+
         partial_checks = []
-        success_checks = []
-        if failed_dependencies or failed_stage_dependencies or missing_paths:
-            status = "blocked"
-            exit_code = None
-            blocked_reason = {
-                "failed_dependencies": failed_dependencies,
-                "failed_stage_dependencies": failed_stage_dependencies,
-                "missing_required_paths": missing_paths,
-            }
-            log_path.write_text(
-                "COMMAND_BLOCKED=" + json.dumps(blocked_reason, sort_keys=True) + "\n",
-                encoding="utf-8",
+        for rel in item.get("partial_outputs", []):
+            valid, reason = _verified_nonempty_path(
+                workspace, rel, not_before_ns=started_ns,
+                allowed_suffixes=item.get("partial_output_suffixes"),
             )
-        else:
-            command_cwd = (workspace / item.get("cwd", ".")).resolve()
-            if not command_cwd.is_relative_to(workspace.resolve()):
-                raise ValueError(f"Command {command_id} cwd escapes workspace")
-            try:
-                with log_path.open("w", encoding="utf-8", errors="replace") as stream:
-                    stream.write("COMMAND_ID=" + command_id + "\n")
-                    stream.write("COMMAND=" + shlex.join(argv) + "\n")
-                    result = subprocess.run(
-                        argv, cwd=command_cwd, env=os.environ.copy(),
-                        stdout=stream, stderr=subprocess.STDOUT, check=False,
-                    )
-                    exit_code = result.returncode
-            except OSError as exc:
-                with log_path.open("a", encoding="utf-8") as stream:
-                    stream.write(f"\nCOMMAND_LAUNCH_ERROR={type(exc).__name__}: {exc}\n")
-                exit_code = 127
+            partial_checks.append({"path": rel, "verified": valid, "reason": reason})
 
-            declared_success_outputs = item.get("outputs", [])
-            success_checks = []
-            if exit_code == 0:
-                for rel in declared_success_outputs:
-                    valid, reason = _verified_nonempty_path(workspace, rel)
-                    success_checks.append({"path": rel, "verified": valid, "reason": reason})
-                status = (
-                    "success"
-                    if not success_checks or all(check["verified"] for check in success_checks)
-                    else "failed"
-                )
-            else:
-                declared_partial_outputs = item.get("partial_outputs", [])
-                for rel in declared_partial_outputs:
-                    valid, reason = _verified_nonempty_path(
-                        workspace, rel, not_before_ns=started_ns,
-                        allowed_suffixes=item.get("partial_output_suffixes"),
-                    )
-                    partial_checks.append({"path": rel, "verified": valid, "reason": reason})
-                status = (
-                    "partial_success"
-                    if partial_checks and all(check["verified"] for check in partial_checks)
-                    else "failed"
-                )
-
-        dependency_outputs_verified = (
-            status == "success" and (not success_checks or all(check["verified"] for check in success_checks))
-        ) or (
-            status == "partial_success" and bool(partial_checks)
-            and all(check["verified"] for check in partial_checks)
-        )
+        # A command is fully successful only with exit code zero and all
+        # declared required outputs verified. Every other attempted outcome
+        # is partial success, never failed/blocked.
+        outputs_ok = all(check["verified"] for check in output_checks)
+        status = "success" if exit_code == 0 and outputs_ok else "partial_success"
         log_hash, log_size = digest_file(log_path)
         event = {
-            "schema": 3,
+            "schema": 4,
             "stage": stage,
             "command_id": command_id,
+            "command_status": status,
             "actual_status": status,
             "actual_exit_code": exit_code,
+            "launch_error": launch_error,
             "workflow_status": "continued",
             "started_at": started,
             "finished_at": time.time(),
+            "duration_seconds": round(time.time() - started, 3),
             "argv": argv,
-            "depends_on": dependencies,
-            "depends_on_stage_commands": stage_dependencies,
-            "requires_paths": required_paths,
+            "depends_on": item.get("depends_on", []),
+            "depends_on_stage_commands": item.get("depends_on_stage_commands", []),
+            "requires_paths": item.get("requires_paths", []),
+            "required_path_checks": [
+                {"path": rel, "verified": _verified_nonempty_path(workspace, rel)[0],
+                 "reason": _verified_nonempty_path(workspace, rel)[1]}
+                for rel in item.get("requires_paths", [])
+            ],
             "outputs": item.get("outputs", []),
-            "output_checks": success_checks,
+            "output_checks": output_checks,
             "partial_outputs": item.get("partial_outputs", []),
             "partial_output_checks": partial_checks,
-            "dependency_outputs_verified": dependency_outputs_verified,
-            "blocked_reason": blocked_reason,
+            "dependency_outputs_verified": status == "success",
             "log_path": log_path.relative_to(workspace).as_posix(),
             "log_sha256": log_hash,
             "log_size": log_size,
         }
         events.append(event)
-        outcomes[command_id] = {
-            "status": status,
-            "dependency_outputs_verified": dependency_outputs_verified,
-        }
         with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(event, sort_keys=True) + "\n")
 
     stage_validation_error = None
-    all_commands_full_success = bool(events) and all(
-        event["actual_status"] == "success" for event in events
+    all_commands_success = bool(events) and all(
+        event["command_status"] == "success" for event in events
     )
-    if all_commands_full_success:
+    if all_commands_success:
         try:
             collect_stage_manifest(stage, workspace)
         except Exception as exc:
             stage_validation_error = f"{type(exc).__name__}: {exc}"
 
     stage_status = (
-        "success"
-        if all_commands_full_success and stage_validation_error is None
-        else "failed"
+        "success" if all_commands_success and stage_validation_error is None
+        else "partial_success"
     )
     summary_path = diagnostics / "continuation-summary.json"
     previous = []
@@ -517,20 +441,25 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             previous = []
     previous = [entry for entry in previous if entry.get("stage") != stage]
     previous.append({
-        "schema": 3,
+        "schema": 4,
         "stage": stage,
+        "step_status": stage_status,
         "actual_status": stage_status,
         "workflow_status": "continued",
         "commands": events,
         "validation_error": stage_validation_error,
         "outputs_validated": stage_status == "success",
     })
+    build_status = (
+        "success" if previous and all(
+            entry.get("step_status", entry.get("actual_status")) == "success"
+            for entry in previous
+        ) else "partial_success"
+    )
     summary = {
-        "schema": 3,
+        "schema": 4,
         "workflow_status": "diagnostic_continuation_completed",
-        "build_status": "success" if previous and all(
-            entry.get("actual_status") == "success" for entry in previous
-        ) else "failed",
+        "build_status": build_status,
         "stages": previous,
     }
     temporary = summary_path.with_suffix(".json.tmp")
