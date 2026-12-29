@@ -368,6 +368,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
         safe_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", command_id).strip("._")
         if not safe_id:
             safe_id = f"command-{index}"
+        safe_id = safe_id[:80]
 
         argv = item.get("argv")
         argv_valid = (
@@ -405,7 +406,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             spec_errors.append("requires_paths must be an array of relative path strings")
             required_paths = []
 
-        log_path = log_dir / f"{stage}-{safe_id}.log"
+        log_path = log_dir / f"{stage}-{index}-{safe_id}.log"
         launch_error = "; ".join(spec_errors) if spec_errors else None
         execution_attempted = bool(argv_valid and cwd_valid)
         exit_code = 126
