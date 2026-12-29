@@ -489,8 +489,11 @@ class RecoveryIntegrationTests(unittest.TestCase):
             event_log = Path(temp) / "darklab-shell-events-shell-guard-test.tsv"
             events = event_log.read_text(encoding="utf-8").splitlines()
             self.assertEqual(len(events), 1)
-            self.assertTrue(events[0].startswith("PARTIAL_SUCCESS\t"))
-            self.assertIn("\t1\tfalse", events[0])
+            parts = events[0].split("\t", 4)
+            self.assertEqual(len(parts), 5)
+            self.assertEqual(parts[0], "PARTIAL_SUCCESS")
+            self.assertEqual(parts[2], "1")
+            self.assertEqual(parts[4], "false")
 
     def test_shell_step_guard_keeps_pipefail_and_continues_after_failed_pipeline(self):
         helper = Path(__file__).with_name("shell_step_guard.sh")
@@ -507,7 +510,11 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertIn("after-pipeline", result.stdout)
             event_log = Path(temp) / "darklab-shell-events-shell-pipefail-test.tsv"
             self.assertTrue(event_log.is_file())
-            self.assertTrue(event_log.read_text(encoding="utf-8").startswith("PARTIAL_SUCCESS\t"))
+            parts = event_log.read_text(encoding="utf-8").strip().split("\t", 4)
+            self.assertEqual(parts[0], "PARTIAL_SUCCESS")
+            self.assertEqual(parts[2], "1")
+            self.assertEqual(parts[3], "1")
+            self.assertEqual(parts[4], "true")
 
     def test_shell_step_guard_reports_success_when_all_commands_succeed(self):
         helper = Path(__file__).with_name("shell_step_guard.sh")
