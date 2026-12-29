@@ -424,6 +424,7 @@ jobs:
             ${{ runner.temp }}/sdkmanager-licenses.log
             ${{ runner.temp }}/ue419-editor-build.log
             ${{ runner.temp }}/editor-startup.log
+            ${{ runner.temp }}/darklab-shell-events-${{ github.run_id }}.tsv
             artifacts/diagnostics/
           include-hidden-files: true
           if-no-files-found: ignore
@@ -445,6 +446,7 @@ jobs:
           JDK8_SETUP_OUTCOME: ${{ steps.jdk8-setup.outcome }}
           GRADLE_SETUP_OUTCOME: ${{ steps.gradle-setup.outcome }}
           INITIALIZE_DIAGNOSTICS_OUTCOME: ${{ steps.initialize-diagnostics.outcome }}
+          SHELL_EVENTS_PATH: ${{ runner.temp }}/darklab-shell-events-${{ github.run_id }}.tsv
         shell: bash
         run: |
           source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
@@ -473,7 +475,20 @@ jobs:
               "initialize_diagnostics": os.environ.get("INITIALIZE_DIAGNOSTICS_OUTCOME", "missing"),
           }
           report["preparation_steps"] = preparation
-          if report.get("build_status") != "SUCCESS" or any(
+          shell_events_path = pathlib.Path(os.environ["SHELL_EVENTS_PATH"])
+          shell_events = []
+          if shell_events_path.is_file():
+              for line in shell_events_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                  parts = line.split("\\t", 3)
+                  if len(parts) == 4:
+                      shell_events.append({
+                          "command_status": parts[0],
+                          "line": parts[1],
+                          "actual_exit_code": int(parts[2]) if parts[2].lstrip("-").isdigit() else None,
+                          "command": parts[3],
+                      })
+          report["shell_command_events"] = shell_events
+          if report.get("build_status") != "SUCCESS" or shell_events or any(
               value != "success" for value in preparation.values()
           ):
               report["build_status"] = "PARTIAL_SUCCESS"
