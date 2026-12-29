@@ -304,6 +304,19 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
     if manifest_path.exists():
         manifest_path.unlink()
 
+    prior_stages = {}
+    summary_path = diagnostics / "continuation-summary.json"
+    if summary_path.is_file():
+        try:
+            prior_report = json.loads(summary_path.read_text(encoding="utf-8"))
+            prior_stages = {
+                entry.get("stage"): entry
+                for entry in prior_report.get("stages", [])
+                if isinstance(entry, dict) and entry.get("stage")
+            }
+        except (OSError, ValueError, AttributeError):
+            prior_stages = {}
+
     events = []
     outcomes = {}
     ids = set()
@@ -327,6 +340,26 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             if outcomes.get(dep, {}).get("status") not in ("success", "partial_success")
             or not outcomes.get(dep, {}).get("dependency_outputs_verified", False)
         ]
+        stage_dependencies = item.get("depends_on_stage_commands", [])
+        failed_stage_dependencies = []
+        for reference in stage_dependencies:
+            try:
+                source_stage, source_command = reference.split("/", 1)
+                source_record = prior_stages.get(source_stage, {})
+                source_commands = source_record.get("commands", [])
+                source_event = next(
+                    (entry for entry in source_commands
+                     if entry.get("command_id") == source_command),
+                    None,
+                )
+                if (
+                    source_event is None
+                    or source_event.get("actual_status") not in ("success", "partial_success")
+                    or not source_event.get("dependency_outputs_verified", False)
+                ):
+                    failed_stage_dependencies.append(reference)
+            except (AttributeError, ValueError):
+                failed_stage_dependencies.append(reference)
         required_paths = item.get("requires_paths", [])
         missing_paths = []
         for rel in required_paths:
