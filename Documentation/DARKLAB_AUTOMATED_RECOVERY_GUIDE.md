@@ -310,7 +310,8 @@ The enclosing stage has only success or failed as its build result. It is succes
 
 The production workflow now declares:
 - Android target compile partial output: Binaries/Android.
-- UAT Cook partial output: Saved/Cooked.
+- UAT Cook partial output: Saved/Cooked, restricted to cooked asset file types.
+- UAT Stage/Pak/Package partial output: Saved/StagedBuilds, restricted to APK/PAK/OBB payloads.
 
 These are eligibility checks for downstream diagnostic continuation, not proof that the final APK is valid. The existing APK manifest validation and final workflow gate remain authoritative.
 
