@@ -304,7 +304,7 @@ The command-batch contract was tightened to distinguish execution continuation f
 
 A command with verified partial outputs is eligible to satisfy a dependency, including a dependency declared in a later batch/stage. The runner reads the prior diagnostic summary and accepts only a source command recorded as success or verified partial_success. This allows later work to continue from usable outputs without rewriting the command's real result as success.
 
-Partial output verification also rejects stale files: at least one non-empty file under each declared partial output must have been modified during the current command. A leftover directory from an earlier workflow run cannot by itself turn a failed command into partial_success.
+Partial output verification also rejects stale files: at least one non-empty file under each declared partial output must have been modified during the current command. Optional suffix filters restrict accepted files to expected native or cooked asset types. A leftover directory from an earlier workflow run cannot by itself turn a failed command into partial_success.
 
 The enclosing stage has only success or failed as its build result. It is success only when every required command has exit code zero and the stage's final output manifest validates. A single partial_success, failed, or blocked command makes the stage failed. The wrapper's zero exit code remains a continuation-only signal for GitHub Actions and must never be interpreted as a successful build.
 
