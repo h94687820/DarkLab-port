@@ -228,6 +228,10 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
                 stream.write(f"\nCOMMAND_LAUNCH_ERROR={type(exc).__name__}: {exc}\n")
                 exit_code = 127
         log_hash, log_size = digest_file(log_path)
+        try:
+            log_relative_path = log_path.resolve().relative_to(workspace.resolve()).as_posix()
+        except ValueError:
+            log_relative_path = str(log_path.resolve())
         status = "SUCCESS" if exit_code == 0 else "PARTIAL_SUCCESS"
         validation_error = None
         if exit_code == 0:
