@@ -183,10 +183,81 @@ def verify_existing_manifest(stage: str, workspace: Path) -> None:
     print(f"RESTORED_CHECKPOINT_OUTPUTS_VERIFIED={len(data['outputs'])}")
 
 
+
+def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: list[str]) -> int:
+    """Capture the real result while returning success to Actions for continuation."""
+    import time
+    diagnostics = workspace / "artifacts/diagnostics"
+    diagnostics.mkdir(parents=True, exist_ok=True)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / f"{stage}-diagnostic.log"
+    started = time.time()
+    try:
+        with log_path.open("w", encoding="utf-8", errors="replace") as stream:
+            stream.write("DARKLAB_DIAGNOSTIC_CONTINUATION=1\\n")
+            stream.write("COMMAND=" + shlex.join(command) + "\\n")
+            try:
+                result = subprocess.run(command, cwd=workspace, env=os.environ.copy(),
+                                        stdout=stream, stderr=subprocess.STDOUT, check=False)
+                exit_code = result.returncode
+            except OSError as exc:
+                stream.write(f"\\nCOMMAND_LAUNCH_ERROR={type(exc).__name__}: {exc}\\n")
+                exit_code = 127
+        log_hash, log_size = digest_file(log_path)
+        status = "full_success" if exit_code == 0 else "partial_success"
+        validation_error = None
+        if exit_code == 0:
+            try:
+                collect_stage_manifest(stage, workspace)
+            except Exception as exc:
+                status = "partial_success"
+                validation_error = f"{type(exc).__name__}: {exc}"
+        event = {
+            "schema": 1, "stage": stage, "actual_status": status,
+            "actual_exit_code": exit_code, "workflow_status": "continued",
+            "started_at": started, "finished_at": time.time(),
+            "command": command, "log_path": log_path.relative_to(workspace).as_posix(),
+            "log_sha256": log_hash, "log_size": log_size,
+            "validation_error": validation_error,
+            "outputs_validated": status == "full_success",
+        }
+        with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(event, sort_keys=True) + "\\n")
+        summary_path = diagnostics / "continuation-summary.json"
+        previous = []
+        if summary_path.is_file():
+            try:
+                previous = json.loads(summary_path.read_text(encoding="utf-8")).get("stages", [])
+            except (OSError, ValueError, AttributeError):
+                previous = []
+        previous = [item for item in previous if item.get("stage") != stage] + [event]
+        summary = {
+            "schema": 1, "workflow_status": "diagnostic_continuation_completed",
+            "build_status": "full_success" if all(
+                item.get("actual_status") == "full_success" for item in previous
+            ) else "partial_success",
+            "stages": previous,
+        }
+        temporary = summary_path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(summary, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+        temporary.replace(summary_path)
+        print("DARKLAB_DIAGNOSTIC_STAGE=" + json.dumps(event, sort_keys=True))
+    except Exception as exc:
+        print(f"DARKLAB_DIAGNOSTIC_ADAPTER_ERROR={type(exc).__name__}: {exc}")
+        fallback = {"schema": 1, "stage": stage, "actual_status": "partial_success",
+                    "workflow_status": "continued", "adapter_error": f"{type(exc).__name__}: {exc}"}
+        diagnostics.mkdir(parents=True, exist_ok=True)
+        with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(fallback, sort_keys=True) + "\\n")
+    return 0
+
+
 def run_stage(stage: str, workspace: Path, state_dir: Path, log_dir: Path,
-              command: list[str], max_retries: int) -> int:
+              command: list[str], max_retries: int, diagnostic_continuation: bool = False) -> int:
     if not command:
         raise ValueError("A command is required after --")
+    if diagnostic_continuation:
+        return run_stage_diagnostic(stage, workspace, log_dir, command)
     state_dir.mkdir(parents=True, exist_ok=True)
     key_file = state_dir / "run-key.txt"
     if key_file.exists():
@@ -261,6 +332,7 @@ def main() -> int:
     run.add_argument("--state-dir", type=Path, default=ROOT / ".darklab-resume")
     run.add_argument("--log-dir", type=Path, default=ROOT / ".darklab-resume/logs")
     run.add_argument("--max-retries", type=int, default=2)
+    run.add_argument("--diagnostic-continuation", action="store_true")
     manifest = sub.add_parser("manifest")
     manifest.add_argument("--stage", choices=("compile", "cook-package"), required=True)
     manifest.add_argument("--workspace", type=Path, default=ROOT)
@@ -270,7 +342,7 @@ def main() -> int:
         return 0
     command = remainder[1:] if remainder and remainder[0] == "--" else remainder
     return run_stage(args.stage, args.workspace.resolve(), args.state_dir.resolve(),
-                     args.log_dir.resolve(), command, args.max_retries)
+                     args.log_dir.resolve(), command, args.max_retries, args.diagnostic_continuation)
 
 
 if __name__ == "__main__":
