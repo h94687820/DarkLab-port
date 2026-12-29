@@ -372,6 +372,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
         log_path = log_dir / f"{stage}-{command_id}.log"
         blocked_reason = None
         partial_checks = []
+        success_checks = []
         if failed_dependencies or missing_paths:
             status = "blocked"
             exit_code = None
