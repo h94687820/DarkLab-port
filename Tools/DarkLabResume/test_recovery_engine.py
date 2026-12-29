@@ -285,5 +285,57 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertIsNotNone(event["validation_error"])
             self.assertFalse(event["outputs_validated"])
 
+
+    def test_command_batch_continues_after_failure_and_reports_each_command(self):
+        import json
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-command-batch-") as temp:
+            root = Path(temp)
+            marker = root / "independent-command-ran"
+            status = run_command_batch(
+                "compile", root, root / "logs", [
+                    {"id": "compile-a", "argv": [sys.executable, "-c",
+                     "print('synthetic compile error'); raise SystemExit(31)"]},
+                    {"id": "independent-b", "argv": [sys.executable, "-c",
+                     f"from pathlib import Path; Path({str(marker)!r}).write_text('ran')"]},
+                    {"id": "dependent-c", "depends_on": ["compile-a"],
+                     "argv": [sys.executable, "-c", "raise SystemExit(0)"]},
+                ],
+            )
+            self.assertEqual(status, 0)
+            self.assertTrue(marker.is_file())
+            summary = json.loads(
+                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
+            )
+            commands = summary["stages"][0]["commands"]
+            self.assertEqual([x["actual_status"] for x in commands],
+                             ["failed", "success", "blocked"])
+            self.assertEqual(commands[0]["actual_exit_code"], 31)
+            self.assertIsNone(commands[2]["actual_exit_code"])
+            self.assertEqual(commands[2]["blocked_reason"]["failed_dependencies"], ["compile-a"])
+            self.assertFalse(summary["stages"][0]["outputs_validated"])
+            self.assertFalse((root / "artifacts/checkpoints/compile.json").exists())
+
+    def test_command_batch_does_not_run_command_with_missing_input(self):
+        import json
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-command-prerequisite-") as temp:
+            root = Path(temp)
+            status = run_command_batch(
+                "cook-package", root, root / "logs", [
+                    {"id": "package", "requires_paths": ["Binaries/Android"],
+                     "argv": [sys.executable, "-c", "raise SystemExit(0)"]},
+                    {"id": "independent-check", "argv": [sys.executable, "-c",
+                     "print('still executed')"]},
+                ],
+            )
+            self.assertEqual(status, 0)
+            summary = json.loads(
+                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
+            )
+            commands = summary["stages"][0]["commands"]
+            self.assertEqual(commands[0]["actual_status"], "blocked")
+            self.assertEqual(commands[1]["actual_status"], "success")
+
 if __name__ == "__main__":
     unittest.main()
