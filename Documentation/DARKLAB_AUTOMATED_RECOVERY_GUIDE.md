@@ -321,3 +321,25 @@ Synthetic tests cover:
 - independent commands continuing after another command fails.
 
 The updated tests have been authored but must be executed before this behavior is considered runtime-verified. The production workflow has not yet been dispatched.
+## 17. Independent UE 4.19 Android production stages — 2026-12-29
+
+The production candidate workflow now represents the packaging path as separate dependent diagnostic stages:
+
+1. `compile`: Clang preflight followed by the Android target `Build.sh` invocation.
+2. `cook`: UAT `BuildCookRun -cook`; validates non-empty `Saved/Cooked` outputs.
+3. `stage`: UAT `BuildCookRun -skipcook -stage -skippak -skippackage`; validates non-empty `Saved/StagedBuilds` outputs.
+4. `pak`: UAT `BuildCookRun -skipcook -skipstage -pak -skippackage`; validates that a non-empty `.pak` exists in the staged tree.
+5. `package`: UAT `BuildCookRun -skipcook -skipstage -skippak -package`; validates the resulting APK's package ID, ZIP alignment, ARMv7 and ARM64 UE libraries, and embedded cooked payload before writing the final APK artifact.
+
+Each stage is a separate command batch and writes its own checkpoint manifest and command event records. Downstream stages reference the exact upstream stage/command identifier. A verified partial result can permit downstream diagnostics to proceed, but the failed upstream stage remains failed and the final build gate remains red.
+
+The stage split uses BuildCookRun's stage-selection/skip switches. It is a diagnostic decomposition, not a claim that Unreal's internal operations are resumable at arbitrary points. The exact behavior of the UE 4.19 AutomationTool build must still be confirmed by its own `BuildCookRun -Help` output and by a production run; a synthetic test cannot prove UAT's filesystem hand-off.
+
+The final APK artifact gate now requires `artifacts/checkpoints/package.json`, not the retired combined `cook-package.json`.
+
+Synthetic regression coverage was added for:
+- rejecting a command's self-dependency;
+- independent Cook, Stage and Pak output-manifest validation;
+- the existing success/partial_success/failed/blocked dependency and continuation cases.
+
+The tests and workflow have not been executed as part of this edit. Do not call the production workflow complete or passing until Python syntax checks, the full isolated unit suite, YAML validation, and a manually dispatched UE 4.19 run have been inspected. This edit did not dispatch GitHub Actions or invoke Unreal.
