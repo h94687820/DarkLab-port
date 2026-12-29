@@ -87,7 +87,22 @@ def collect_stage_manifest(stage: str, workspace: Path) -> Path:
                         and p.name != "local.properties"
                         and not any(part in ("build", ".gradle", ".checkpoint") for part in p.parts)]
         candidates = libs + android_bins + gradle_files
-    elif stage == "cook-package":
+    elif stage == "cook":
+        cooked = workspace / "Saved/Cooked"
+        candidates = [p for p in cooked.rglob("*") if p.is_file() and p.stat().st_size > 0] if cooked.exists() else []
+        if not candidates:
+            raise RuntimeError("Cook completed without non-empty Saved/Cooked outputs")
+    elif stage == "stage":
+        staged_root = workspace / "Saved/StagedBuilds"
+        candidates = [p for p in staged_root.rglob("*") if p.is_file() and p.stat().st_size > 0] if staged_root.exists() else []
+        if not candidates:
+            raise RuntimeError("Stage completed without non-empty Saved/StagedBuilds outputs")
+    elif stage == "pak":
+        staged_root = workspace / "Saved/StagedBuilds"
+        candidates = [p for p in staged_root.rglob("*.pak") if p.is_file() and p.stat().st_size > 0] if staged_root.exists() else []
+        if not candidates:
+            raise RuntimeError("Pak completed without a non-empty staged .pak file")
+    elif stage in ("package", "cook-package"):
         gradle_outputs = workspace / "Intermediate/Android/APK/gradle/app/build/outputs"
         staged = workspace / "Saved/StagedBuilds"
         candidates_apk = []
