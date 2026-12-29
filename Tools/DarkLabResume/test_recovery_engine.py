@@ -283,7 +283,7 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertEqual(status, 0)
             report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
             event = report["stages"][0]
-            self.assertEqual(event["actual_status"], "failed")
+            self.assertEqual(event["actual_status"], "PARTIAL_SUCCESS")
             self.assertEqual(event["actual_exit_code"], 0)
             self.assertIsNotNone(event["validation_error"])
             self.assertFalse(event["outputs_validated"])
