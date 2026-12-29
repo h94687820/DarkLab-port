@@ -96,11 +96,11 @@ jobs:
           test "$LFS_COUNT" -gt 0
           if git lfs ls-files -n | while IFS= read -r f; do [ -f "$f" ] || echo "$f"; done | grep -q .; then
             echo "ERROR: missing LFS payload"
-            exit 1
+            darklab_record_shell_failure 1 "$LINENO" "missing LFS payload"
           fi
           if grep -RIl '^version https://git-lfs.github.com/spec/v1' Content Config Source 2>/dev/null | grep -q .; then
             echo "ERROR: unresolved LFS pointer remains in project content"
-            exit 1
+            darklab_record_shell_failure 1 "$LINENO" "unresolved Git LFS pointer remains in project content"
           fi
           if [ -n "${{ inputs.resume_run_id }}" ]; then
             test -s .darklab-resume/run-key.txt
@@ -137,7 +137,7 @@ jobs:
           test -f "$LEGACY_HEADER"
           grep -n 'sys/sysctl.h' "$LEGACY_HEADER"
           sed -i 's|^[[:space:]]*#include <sys/sysctl.h>|// UE 4.19 compatibility: removed from modern glibc|g' "$LEGACY_HEADER"
-          if grep -q '^[[:space:]]*#include <sys/sysctl.h>' "$LEGACY_HEADER"; then exit 1; fi
+          if grep -q '^[[:space:]]*#include <sys/sysctl.h>' "$LEGACY_HEADER"; then darklab_record_shell_failure 1 "$LINENO" "legacy sys/sysctl.h include remains after compatibility patch"; fi
           THREAD_HEADER="Engine/Source/Runtime/Core/Public/Linux/LinuxPlatformRunnableThread.h"
           python3 - "$THREAD_HEADER" <<'PY'
           import pathlib, sys
@@ -178,7 +178,7 @@ jobs:
           mono "$EXE" --root="$PWD" --include=Android --dry-run 2>&1 | tee "$RUNNER_TEMP/gitdeps-postcheck.log"
           if grep -E "^Checking dependencies .*Android" "$RUNNER_TEMP/gitdeps-postcheck.log"; then
             echo "ERROR: Android dependencies are still excluded from GitDependencies selection"
-            exit 1
+            darklab_record_shell_failure 1 "$LINENO" "Android dependencies remain excluded from GitDependencies selection"
           fi
           REMAINING="$(grep -c '^Add ' "$RUNNER_TEMP/gitdeps-postcheck.log" || true)"
           test "$REMAINING" -eq 0
