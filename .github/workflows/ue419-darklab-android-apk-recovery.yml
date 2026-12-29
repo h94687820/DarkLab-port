@@ -324,6 +324,7 @@ jobs:
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage host-editor-smoke --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
             --command '{"id":"editor-smoke","depends_on_stage_commands":["host-editor-build/editor-build"],"requires_paths":["artifacts/checkpoints/markers/host-editor-build.ok"],"outputs":["artifacts/checkpoints/markers/host-editor-smoke.ok"],"argv":["bash","-lc","set -euo pipefail; BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; EDITOR=\"$BIN/UE4Editor-Cmd\"; if ldd \"$EDITOR\" | grep -q \"not found\"; then echo unresolved shared libraries; exit 1; fi; timeout --signal=TERM --kill-after=15s 120s \"$EDITOR\" -nullrhi -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput -version > \"$RUNNER_TEMP/editor-startup.log\" 2>&1; tail -100 \"$RUNNER_TEMP/editor-startup.log\"; mkdir -p \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers\"; printf verified > \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-smoke.ok\""]}'
       - name: Cook DarkLab Android content
+        id: cook-stage
         if: always()
         shell: bash
         run: |
@@ -332,6 +333,7 @@ jobs:
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage cook --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
             --command '{"id":"uat-cook","depends_on_stage_commands":["compile/android-target-compile"],"requires_paths":["Binaries/Android"],"outputs":["Saved/Cooked"],"partial_outputs":["Saved/Cooked"],"partial_output_suffixes":[".uasset",".umap",".uexp",".ubulk"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
       - name: Stage cooked DarkLab Android content
+        id: stage-stage
         if: always()
         shell: bash
         run: |
@@ -340,6 +342,7 @@ jobs:
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage stage --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
             --command '{"id":"uat-stage","depends_on_stage_commands":["cook/uat-cook"],"requires_paths":["Saved/Cooked"],"outputs":["Saved/StagedBuilds"],"partial_outputs":["Saved/StagedBuilds"],"partial_output_suffixes":[".ini",".txt",".pak",".obb",".so",".apk"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -stage -skippak -skippackage -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
       - name: Generate and validate Android PAK payload
+        id: pak-stage
         if: always()
         shell: bash
         run: |
@@ -348,6 +351,7 @@ jobs:
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage pak --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
             --command '{"id":"uat-pak","depends_on_stage_commands":["stage/uat-stage"],"requires_paths":["Saved/StagedBuilds"],"outputs":["Saved/StagedBuilds"],"partial_outputs":["Saved/StagedBuilds"],"partial_output_suffixes":[".pak"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -skipstage -pak -skippackage -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
       - name: Package final DarkLab Android APK
+        id: package-stage
         if: always()
         shell: bash
         run: |
@@ -433,6 +437,10 @@ jobs:
           GRADLE_REBIND_OUTCOME: ${{ steps.rebind-gradle.outcome }}
           EDITOR_BUILD_OUTCOME: ${{ steps.editor-build.outcome }}
           EDITOR_SMOKE_OUTCOME: ${{ steps.editor-smoke.outcome }}
+          COOK_STAGE_OUTCOME: ${{ steps.cook-stage.outcome }}
+          STAGE_STAGE_OUTCOME: ${{ steps.stage-stage.outcome }}
+          PAK_STAGE_OUTCOME: ${{ steps.pak-stage.outcome }}
+          PACKAGE_STAGE_OUTCOME: ${{ steps.package-stage.outcome }}
         shell: bash
         run: |
           set -euo pipefail
@@ -449,6 +457,10 @@ jobs:
               "gradle_rebind": os.environ.get("GRADLE_REBIND_OUTCOME", "missing"),
               "editor_build": os.environ.get("EDITOR_BUILD_OUTCOME", "missing"),
               "editor_smoke": os.environ.get("EDITOR_SMOKE_OUTCOME", "missing"),
+              "cook_runner": os.environ.get("COOK_STAGE_OUTCOME", "missing"),
+              "stage_runner": os.environ.get("STAGE_STAGE_OUTCOME", "missing"),
+              "pak_runner": os.environ.get("PAK_STAGE_OUTCOME", "missing"),
+              "package_runner": os.environ.get("PACKAGE_STAGE_OUTCOME", "missing"),
           }
           report["preparation_steps"] = preparation
           if report.get("build_status") != "success" or any(
