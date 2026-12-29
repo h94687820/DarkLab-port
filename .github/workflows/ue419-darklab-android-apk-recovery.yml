@@ -305,34 +305,24 @@ jobs:
           grep -F "ndk.dir=$NDKROOT" "$GRADLE_ROOT/local.properties"
 
       - name: Build Linux UE4Editor-Cmd host required by UAT
-        id: editor-cmd
+        id: editor-build
         if: always()
-        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/ue419/Engine"
-          ENGINE_BIN="$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux"
-          EDITOR_CMD="$ENGINE_BIN/UE4Editor-Cmd"
-          if [ ! -x "$EDITOR_CMD" ] && [ ! -x "$ENGINE_BIN/UE4Editor" ]; then
-            set +e
-            Engine/Build/BatchFiles/Linux/Build.sh UE4Editor Linux Development -project="$GITHUB_WORKSPACE/DarkLab.uproject" -NoHotReloadFromIDE 2>&1 | tee "$RUNNER_TEMP/ue419-editor-build.log"
-            EDITOR_STATUS=${PIPESTATUS[0]}
-            set -e
-            test "$EDITOR_STATUS" -eq 0
-          fi
-          if [ ! -x "$EDITOR_CMD" ] && [ -x "$ENGINE_BIN/UE4Editor" ]; then
-            ln -s UE4Editor "$EDITOR_CMD"
-          fi
-          test -x "$EDITOR_CMD"
-          if ldd "$EDITOR_CMD" | grep -q "not found"; then
-            echo "ERROR: UE4Editor-Cmd has unresolved shared-library dependencies"
-            exit 1
-          fi
-          timeout --signal=TERM --kill-after=15s 120s "$EDITOR_CMD" -nullrhi -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput -version > "$RUNNER_TEMP/editor-startup.log" 2>&1
-          tail -100 "$RUNNER_TEMP/editor-startup.log"
-          echo "RESULT=UE419_EDITOR_CMD_READY"
-
+          cd "$GITHUB_WORKSPACE"
+          MARKER="$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-build.ok"
+          python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage host-editor-build --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
+            --command '{"id":"editor-build","outputs":["artifacts/checkpoints/markers/host-editor-build.ok"],"argv":["bash","-lc","set -euo pipefail; ENGINE=\"$RUNNER_TEMP/ue419/Engine\"; BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; MARKER=\"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-build.ok\"; rm -f \"$MARKER\"; if [ ! -x \"$BIN/UE4Editor-Cmd\" ] && [ ! -x \"$BIN/UE4Editor\" ]; then cd \"$ENGINE\"; Engine/Build/BatchFiles/Linux/Build.sh UE4Editor Linux Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE; fi; if [ ! -x \"$BIN/UE4Editor-Cmd\" ] && [ -x \"$BIN/UE4Editor\" ]; then ln -s UE4Editor \"$BIN/UE4Editor-Cmd\"; fi; test -x \"$BIN/UE4Editor-Cmd\"; mkdir -p \"$(dirname \"$MARKER\")\"; printf verified > \"$MARKER\""]}'
+      - name: Smoke-test Linux UE4Editor-Cmd before UAT
+        id: editor-smoke
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage host-editor-smoke --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
+            --command '{"id":"editor-smoke","depends_on_stage_commands":["host-editor-build/editor-build"],"requires_paths":["artifacts/checkpoints/markers/host-editor-build.ok"],"outputs":["artifacts/checkpoints/markers/host-editor-smoke.ok"],"argv":["bash","-lc","set -euo pipefail; BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; EDITOR=\"$BIN/UE4Editor-Cmd\"; if ldd \"$EDITOR\" | grep -q \"not found\"; then echo unresolved shared libraries; exit 1; fi; timeout --signal=TERM --kill-after=15s 120s \"$EDITOR\" -nullrhi -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput -version > \"$RUNNER_TEMP/editor-startup.log\" 2>&1; tail -100 \"$RUNNER_TEMP/editor-startup.log\"; mkdir -p \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers\"; printf verified > \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-smoke.ok\""]}'
       - name: Cook DarkLab Android content
         if: always()
         shell: bash
@@ -441,7 +431,7 @@ jobs:
         if: always()
         env:
           GRADLE_REBIND_OUTCOME: ${{ steps.rebind-gradle.outcome }}
-          EDITOR_CMD_OUTCOME: ${{ steps.editor-cmd.outcome }}
+          EDITOR_BUILD_OUTCOME: ${{ steps.editor-build.outcome }}\n          EDITOR_SMOKE_OUTCOME: ${{ steps.editor-smoke.outcome }}
         shell: bash
         run: |
           set -euo pipefail
@@ -456,7 +446,7 @@ jobs:
           report = json.loads(report_path.read_text(encoding="utf-8"))
           preparation = {
               "gradle_rebind": os.environ.get("GRADLE_REBIND_OUTCOME", "missing"),
-              "editor_cmd": os.environ.get("EDITOR_CMD_OUTCOME", "missing"),
+              "editor_build": os.environ.get("EDITOR_BUILD_OUTCOME", "missing"),\n              "editor_smoke": os.environ.get("EDITOR_SMOKE_OUTCOME", "missing"),
           }
           report["preparation_steps"] = preparation
           if report.get("build_status") != "success" or any(
