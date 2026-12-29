@@ -237,7 +237,8 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
                 status = "PARTIAL_SUCCESS"
                 validation_error = f"{type(exc).__name__}: {exc}"
         event = {
-            "schema": 1, "stage": stage, "actual_status": status,
+            "schema": 1, "stage": stage, "command_status": status,
+            "step_status": status, "actual_status": status,
             "actual_exit_code": exit_code, "workflow_status": "continued",
             "started_at": started, "finished_at": time.time(),
             "command": command, "log_path": log_path.relative_to(workspace).as_posix(),
@@ -268,7 +269,8 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
         print("DARKLAB_DIAGNOSTIC_STAGE=" + json.dumps(event, sort_keys=True))
     except Exception as exc:
         print(f"DARKLAB_DIAGNOSTIC_ADAPTER_ERROR={type(exc).__name__}: {exc}")
-        fallback = {"schema": 1, "stage": stage, "actual_status": "PARTIAL_SUCCESS",
+        fallback = {"schema": 1, "stage": stage, "command_status": "PARTIAL_SUCCESS",
+                    "step_status": "PARTIAL_SUCCESS", "actual_status": "PARTIAL_SUCCESS",
                     "workflow_status": "continued", "adapter_error": f"{type(exc).__name__}: {exc}"}
         diagnostics.mkdir(parents=True, exist_ok=True)
         with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
