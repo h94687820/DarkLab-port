@@ -414,5 +414,23 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertTrue(collect_stage_manifest("pak", root).is_file())
 
 
+    def test_stale_existing_success_output_is_not_accepted(self):
+        import json
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-stale-success-output-") as temp:
+            root = Path(temp)
+            stale = root / "Binaries/Android/libUE4.so"
+            stale.parent.mkdir(parents=True)
+            stale.write_bytes(b"old binary")
+            run_command_batch("compile", root, root / "logs", [{
+                "id": "compile",
+                "outputs": ["Binaries/Android"],
+                "argv": [sys.executable, "-c", "print('exit zero but no fresh output')"],
+            }])
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            event = report["stages"][0]["commands"][0]
+            self.assertEqual(event["command_status"], "PARTIAL_SUCCESS")
+            self.assertFalse(event["output_checks"][0]["verified"])
+
 if __name__ == "__main__":
     unittest.main()
