@@ -267,10 +267,12 @@ jobs:
           test "$(readlink -f "$(command -v clang)")" = "$(readlink -f "$LLVM_ROOT/bin/clang")"
           clang --version | grep -q "^clang version 5\.0\.0"
           cd "$GITHUB_WORKSPACE"
-          python3 Tools/DarkLabResume/ue419_stage_runner.py run --stage compile -- \
+          python3 Tools/DarkLabResume/ue419_stage_runner.py run --stage compile --diagnostic-continuation -- \
             bash -lc 'cd "$RUNNER_TEMP/ue419/Engine" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project="$GITHUB_WORKSPACE/DarkLab.uproject" -NoHotReloadFromIDE'
 
       - name: Rebind generated Gradle project to this runner's Android SDK and NDK
+        if: always()
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -297,6 +299,8 @@ jobs:
           grep -F "ndk.dir=$NDKROOT" "$GRADLE_ROOT/local.properties"
 
       - name: Build Linux UE4Editor-Cmd host required by UAT
+        if: always()
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -323,15 +327,16 @@ jobs:
           echo "RESULT=UE419_EDITOR_CMD_READY"
 
       - name: Cook, stage and package the complete Android game through UAT
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
-          python3 Tools/DarkLabResume/ue419_stage_runner.py run --stage cook-package -- \
+          python3 Tools/DarkLabResume/ue419_stage_runner.py run --stage cook-package --diagnostic-continuation -- \
             bash -lc 'cd "$RUNNER_TEMP/ue419/Engine" && export ANDROID_HOME="$RUNNER_TEMP/android-sdk" ANDROID_SDK_ROOT="$RUNNER_TEMP/android-sdk" NDKROOT="$RUNNER_TEMP/android-ndk-r12b" && rm -rf "$GITHUB_WORKSPACE/Saved/StagedBuilds" "$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle/app/build/outputs" && rm -f "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" && find "$GITHUB_WORKSPACE/Binaries/Android" -type f -name "*.apk" -delete && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project="$GITHUB_WORKSPACE/DarkLab.uproject" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -stage -pak -package -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose'
 
       - name: Upload validated DarkLab Android APK
-        if: success()
+        if: always() && hashFiles('artifacts/DarkLab-Android-Development.apk') != '' && hashFiles('artifacts/checkpoints/cook-package.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: darklab-android-development-apk
@@ -348,6 +353,7 @@ jobs:
             .darklab-resume/
             artifacts/checkpoints/
             artifacts/DarkLab-Android-Development.apk
+            artifacts/diagnostics/
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
