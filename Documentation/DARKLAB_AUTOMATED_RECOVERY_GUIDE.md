@@ -307,4 +307,4 @@ The synthetic test suite covers:
 - shell guard continues after a failed command and a failed pipeline, records exit/pipeline status and marks the enclosing shell step partial;
 - shell guard reports SUCCESS when all commands succeed.
 
-The tests have been authored but have not yet been executed in this edit. The workflow has not been dispatched, and no Unreal build, UBT, UAT/Cook, Gradle or APK test has been run. Local Python unit tests and YAML parsing still need to be run before this branch can be called ready for the user's manual workflow experiment.
+The tests have been authored but have not yet been executed in this edit. The workflow has not been dispatched, and no Unreal build, UBT, UAT/Cook, Gradle or APK test has been run. The first manual workflow invocation begins with Python bytecode compilation, shell syntax validation, Ruby YAML parsing, the complete unit-test suite and checkpoint E2E tests. These checks run under the same continuation guard, so a failed preflight command is recorded and the remaining preflight and workflow commands are still attempted; the final report will remain PARTIAL_SUCCESS if any required check fails.
