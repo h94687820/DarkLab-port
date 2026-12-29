@@ -395,6 +395,23 @@ jobs:
           compression-level: 0
 
 
+      - name: Preserve production build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: darklab-android-production-diagnostics
+          path: |
+            .darklab-resume/logs/
+            ${{ runner.temp }}/gitdeps-acquisition.log
+            ${{ runner.temp }}/gitdeps-postcheck.log
+            ${{ runner.temp }}/sdkmanager-licenses.log
+            ${{ runner.temp }}/ue419-editor-build.log
+            ${{ runner.temp }}/editor-startup.log
+            artifacts/diagnostics/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Enforce truthful final build status after diagnostics
         if: always()
         shell: bash
@@ -414,19 +431,3 @@ jobs:
           print("DARKLAB_BUILD_STATUS=SUCCESS")
           PY
 
-      - name: Preserve production build diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: darklab-android-production-diagnostics
-          path: |
-            .darklab-resume/logs/
-            ${{ runner.temp }}/gitdeps-acquisition.log
-            ${{ runner.temp }}/gitdeps-postcheck.log
-            ${{ runner.temp }}/sdkmanager-licenses.log
-            ${{ runner.temp }}/ue419-editor-build.log
-            ${{ runner.temp }}/editor-startup.log
-            artifacts/diagnostics/
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
