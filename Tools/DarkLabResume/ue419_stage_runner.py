@@ -256,6 +256,108 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
     return 0
 
 
+
+def run_command_batch(stage: str, workspace: Path, log_dir: Path,
+                      commands: list[dict]) -> int:
+    """Run independent stage commands, recording each real result and continuing."""
+    import time
+    diagnostics = workspace / "artifacts/diagnostics"
+    diagnostics.mkdir(parents=True, exist_ok=True)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    events = []
+    outcomes = {}
+    ids = set()
+    for index, item in enumerate(commands, 1):
+        command_id = str(item.get("id", f"command-{index}"))
+        if not command_id or command_id in ids:
+            raise ValueError(f"Missing or duplicate command id: {command_id!r}")
+        ids.add(command_id)
+        argv = item.get("argv")
+        if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
+            raise ValueError(f"Command {command_id} requires a non-empty argv string array")
+        dependencies = item.get("depends_on", [])
+        missing_dependencies = [dep for dep in dependencies if outcomes.get(dep) != "success"]
+        required_paths = item.get("requires_paths", [])
+        missing_paths = [rel for rel in required_paths if not (workspace / rel).exists()]
+        started = time.time()
+        log_path = log_dir / f"{stage}-{command_id}.log"
+        if missing_dependencies or missing_paths:
+            status = "blocked"
+            exit_code = None
+            reason = {"failed_dependencies": missing_dependencies,
+                      "missing_required_paths": missing_paths}
+            log_path.write_text("COMMAND_BLOCKED=" + json.dumps(reason, sort_keys=True) + "\n",
+                                encoding="utf-8")
+        else:
+            reason = None
+            command_cwd = (workspace / item.get("cwd", ".")).resolve()
+            if not command_cwd.is_relative_to(workspace.resolve()):
+                raise ValueError(f"Command {command_id} cwd escapes workspace")
+            try:
+                with log_path.open("w", encoding="utf-8", errors="replace") as stream:
+                    stream.write("COMMAND_ID=" + command_id + "\n")
+                    stream.write("COMMAND=" + shlex.join(argv) + "\n")
+                    result = subprocess.run(argv, cwd=command_cwd, env=os.environ.copy(),
+                                            stdout=stream, stderr=subprocess.STDOUT, check=False)
+                    exit_code = result.returncode
+            except OSError as exc:
+                with log_path.open("a", encoding="utf-8") as stream:
+                    stream.write(f"\nCOMMAND_LAUNCH_ERROR={type(exc).__name__}: {exc}\n")
+                exit_code = 127
+            status = "success" if exit_code == 0 else "failed"
+        log_hash, log_size = digest_file(log_path)
+        event = {
+            "schema": 1, "stage": stage, "command_id": command_id,
+            "actual_status": status, "actual_exit_code": exit_code,
+            "workflow_status": "continued", "started_at": started,
+            "finished_at": time.time(), "argv": argv,
+            "depends_on": dependencies, "requires_paths": required_paths,
+            "blocked_reason": reason,
+            "log_path": log_path.relative_to(workspace).as_posix(),
+            "log_sha256": log_hash, "log_size": log_size,
+        }
+        events.append(event)
+        outcomes[command_id] = status
+        with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(event, sort_keys=True) + "\n")
+
+    stage_validation_error = None
+    if all(value == "success" for value in outcomes.values()):
+        try:
+            collect_stage_manifest(stage, workspace)
+        except Exception as exc:
+            stage_validation_error = f"{type(exc).__name__}: {exc}"
+    stage_status = (
+        "full_success" if events and all(x["actual_status"] == "success" for x in events)
+        and stage_validation_error is None else "partial_success"
+    )
+    summary_path = diagnostics / "continuation-summary.json"
+    previous = []
+    if summary_path.is_file():
+        try:
+            previous = json.loads(summary_path.read_text(encoding="utf-8")).get("stages", [])
+        except (OSError, ValueError, AttributeError):
+            previous = []
+    previous = [item for item in previous if item.get("stage") != stage]
+    previous.append({
+        "schema": 2, "stage": stage, "actual_status": stage_status,
+        "workflow_status": "continued", "commands": events,
+        "validation_error": stage_validation_error,
+        "outputs_validated": stage_status == "full_success",
+    })
+    summary = {
+        "schema": 2, "workflow_status": "diagnostic_continuation_completed",
+        "build_status": "full_success" if all(
+            item.get("actual_status") == "full_success" for item in previous
+        ) else "partial_success",
+        "stages": previous,
+    }
+    temporary = summary_path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(summary, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(summary_path)
+    print("DARKLAB_COMMAND_BATCH=" + json.dumps(previous[-1], sort_keys=True))
+    return 0
+
 def run_stage(stage: str, workspace: Path, state_dir: Path, log_dir: Path,
               command: list[str], max_retries: int, diagnostic_continuation: bool = False) -> int:
     if not command:
@@ -337,6 +439,12 @@ def main() -> int:
     run.add_argument("--log-dir", type=Path, default=ROOT / ".darklab-resume/logs")
     run.add_argument("--max-retries", type=int, default=2)
     run.add_argument("--diagnostic-continuation", action="store_true")
+    batch = sub.add_parser("batch")
+    batch.add_argument("--stage", choices=("compile", "cook-package"), required=True)
+    batch.add_argument("--workspace", type=Path, default=ROOT)
+    batch.add_argument("--log-dir", type=Path, default=ROOT / ".darklab-resume/logs")
+    batch.add_argument("--command", action="append", required=True,
+                       help="JSON object with id, argv, optional depends_on/requires_paths/cwd")
     manifest = sub.add_parser("manifest")
     manifest.add_argument("--stage", choices=("compile", "cook-package"), required=True)
     manifest.add_argument("--workspace", type=Path, default=ROOT)
@@ -344,6 +452,10 @@ def main() -> int:
     if args.mode == "manifest":
         collect_stage_manifest(args.stage, args.workspace.resolve())
         return 0
+    if args.mode == "batch":
+        commands = [json.loads(value) for value in args.command]
+        return run_command_batch(args.stage, args.workspace.resolve(),
+                                 args.log_dir.resolve(), commands)
     command = remainder[1:] if remainder and remainder[0] == "--" else remainder
     return run_stage(args.stage, args.workspace.resolve(), args.state_dir.resolve(),
                      args.log_dir.resolve(), command, args.max_retries, args.diagnostic_continuation)
