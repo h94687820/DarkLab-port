@@ -266,3 +266,24 @@ The manual production candidate workflow now has a diagnostic continuation path 
 Scope boundary: this is stage-level continuation. It does not continue inside a single opaque UBT or UAT process after that process aborts, and it does not provide per-asset or mid-Cook resume. It ensures a failed Compile stage does not automatically prevent later rebind/editor/UAT attempts. Missing prerequisites can still cause later stages to fail independently. Earlier toolchain acquisition and SDK setup steps remain strict prerequisites and can still stop the job.
 
 No GitHub Actions workflow, build, UBT, UAT/Cook, Gradle, or APK test was dispatched or executed as part of this change. The synthetic tests are authored but not run.
+
+
+## 15. Per-command diagnostic continuation — 2026-12-29
+
+The production candidate workflow now has a command-batch adapter for the Compile and Cook/Package stages.
+
+- Each declared command has a stable command_id, its own argv, real exit code, status, timestamps, log path, log SHA-256, and log size.
+- A failed command does not stop later independent commands in the same batch.
+- Commands with failed dependencies or missing required paths are recorded as blocked; they are not launched.
+- The adapter returns zero to GitHub Actions only as a continuation signal. The report retains each command's real result.
+- A stage is full_success only when every command succeeds and the stage output manifest validates. Otherwise it is partial_success.
+- The previous stage manifest is invalidated before a new diagnostic batch, preventing stale output evidence from being reused.
+- Compile currently separates the Clang preflight from the Android target Build.sh invocation.
+- UAT is split into a Cook invocation and a dependent Stage/Pak/Package invocation. If Cook fails, Stage/Pak/Package is recorded as blocked, while independent workflow work and diagnostics continue.
+
+Important boundary:
+- Build.sh remains one compiler command. If UBT/Build.sh internally aborts, this wrapper cannot continue individual translation units that UBT did not expose as independent invocations.
+- Stage/Pak/Package remains one UAT command. This is intentionally not represented as three independently resumable commands because their internal dependencies and UE 4.19 output hand-off have not been proven safe.
+- No per-asset Cook resume or arbitrary mid-process continuation is claimed.
+- The workflow's earlier toolchain installation and engine dependency acquisition steps are still prerequisite steps; this command-batch change does not magically make a missing toolchain usable. Their failures must still be diagnosed from their own logs.
+- The new synthetic tests are authored but have not been run. No GitHub Actions workflow or Unreal build was dispatched during this change.
