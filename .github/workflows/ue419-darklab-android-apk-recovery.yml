@@ -310,7 +310,11 @@ jobs:
           chmod +x "$GRADLE_ROOT/gradlew"
           grep -F "sdk.dir=$ANDROID_HOME" "$GRADLE_ROOT/local.properties"
           grep -F "ndk.dir=$NDKROOT" "$GRADLE_ROOT/local.properties"
-          printf verified > "$GITHUB_WORKSPACE/artifacts/checkpoints/markers/gradle-rebind.ok"
+          if [ "$DARKLAB_SHELL_FAILURE_COUNT" -eq 0 ]; then
+            printf verified > "$GITHUB_WORKSPACE/artifacts/checkpoints/markers/gradle-rebind.ok"
+          else
+            rm -f "$GITHUB_WORKSPACE/artifacts/checkpoints/markers/gradle-rebind.ok"
+          fi
 
       - name: Build Linux UE4Editor-Cmd host required by UAT
         id: editor-build
