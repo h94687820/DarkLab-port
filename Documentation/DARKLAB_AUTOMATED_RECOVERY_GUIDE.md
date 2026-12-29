@@ -253,20 +253,9 @@ The APK is published only after checking the package ID, ZIP alignment, ARMv7/AR
 
 ## 14. Diagnostic continuation mode — 2026-12-29
 
-The manual production candidate workflow now has a diagnostic continuation path for its Compile and combined UAT Cook/Stage/Pak/Package stage adapters.
+The stage-level diagnostic adapter also uses the two command outcome values SUCCESS and PARTIAL_SUCCESS. A non-zero exit, launch error, or failed output-manifest validation is recorded as PARTIAL_SUCCESS while retaining the real exit code and diagnostics. The adapter returns zero to GitHub Actions only to permit subsequent workflow work; it does not certify the build as successful.
 
-- The stage adapter captures the command's real exit code, stdout/stderr log, log SHA-256, and output-validation result.
-- It deliberately returns exit code 0 to GitHub Actions after recording the real result. This is a control-flow signal only; it does not mark build output complete.
-- A non-zero command or a command that exits zero but fails output validation is recorded as `failed` in this legacy stage-level mode; it is never labelled `partial_success`.
-- Only a command that exits zero and passes output-manifest validation is recorded as `full_success`.
-- Failed or unvalidated outputs are not checkpointed by this diagnostic path and cannot satisfy the validated-APK upload gate.
-- Gradle rebind and Linux UE4Editor-Cmd preparation use `if: always()` plus `continue-on-error: true` so their failure does not suppress the later UAT diagnostic attempt. Their failures remain visible in Actions outcomes and logs.
-- Diagnostic reports are written to `artifacts/diagnostics/continuation-events.jsonl` and `continuation-summary.json`.
-
-Scope boundary: this is stage-level continuation. It does not continue inside a single opaque UBT or UAT process after that process aborts, and it does not provide per-asset or mid-Cook resume. It ensures a failed Compile stage does not automatically prevent later rebind/editor/UAT attempts. Missing prerequisites can still cause later stages to fail independently. Earlier toolchain acquisition and SDK setup steps remain strict prerequisites and can still stop the job.
-
-No GitHub Actions workflow, build, UBT, UAT/Cook, Gradle, or APK test was dispatched or executed as part of this change. The synthetic tests are authored but not run.
-
+The command-batch adapter described in section 15 is the preferred production path because it records every command independently and continues through the entire declared batch. Neither adapter provides per-asset Cook continuation or continuation inside a UBT/UAT process after that process aborts.
 
 ## 15. Full-workflow diagnostic continuation — 2026-12-29
 
