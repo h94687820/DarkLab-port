@@ -469,11 +469,6 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             valid, reason = verify_path(relative)
             required_checks.append({"path": relative, "verified": valid, "reason": reason})
 
-        outputs_ok = all(check["verified"] for check in output_checks)
-        status = (
-            "SUCCESS" if execution_attempted and not spec_errors
-            and exit_code == 0 and outputs_ok else "PARTIAL_SUCCESS"
-        )
         if log_path.is_file():
             try:
                 log_hash, log_size = digest_file(log_path)
@@ -482,6 +477,12 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
                 spec_errors.append("diagnostic log could not be hashed")
         else:
             log_hash, log_size = hashlib.sha256(b"").hexdigest(), 0
+
+        outputs_ok = all(check["verified"] for check in output_checks)
+        status = (
+            "SUCCESS" if execution_attempted and not spec_errors
+            and exit_code == 0 and outputs_ok else "PARTIAL_SUCCESS"
+        )
         try:
             log_relative_path = log_path.resolve().relative_to(workspace).as_posix()
         except ValueError:
