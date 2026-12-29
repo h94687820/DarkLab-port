@@ -63,7 +63,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set -euo pipefail
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           rm -rf artifacts/diagnostics artifacts/checkpoints
           rm -f artifacts/DarkLab-Android-Development.apk
           mkdir -p artifacts/diagnostics artifacts/checkpoints/markers
@@ -74,7 +74,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set -euo pipefail
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           python3 -m py_compile \
             Tools/DarkLabResume/resume_manager.py \
             Tools/DarkLabResume/manual_fallback.py \
@@ -88,7 +88,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set -euo pipefail
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           df -h /
           du -sh .
           LFS_COUNT="$(git lfs ls-files | wc -l)"
@@ -116,8 +116,8 @@ jobs:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
         run: |
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           set +x
-          set -euo pipefail
           test -n "${UE_SOURCE_TOKEN:-}"
           sudo apt-get update
           sudo apt-get install -y mono-devel mono-xbuild build-essential libtinfo5 libncurses5 xz-utils unzip
@@ -211,7 +211,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set -euo pipefail
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           SDK_ROOT="$RUNNER_TEMP/android-sdk"
           mkdir -p "$SDK_ROOT/cmdline-tools" "$RUNNER_TEMP/android-cli"
           curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 --output "$RUNNER_TEMP/android-cli/commandlinetools.zip" https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
@@ -231,7 +231,6 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses 2>&1 | tee "$RUNNER_TEMP/sdkmanager-licenses.log"
           PIPE_RESULTS=("${PIPESTATUS[@]}")
           set -o pipefail
-          set -e
           test "${PIPE_RESULTS[1]}" -eq 0
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-26" "build-tools;26.0.2" "platform-tools"
           test -f "$SDK_ROOT/platforms/android-26/android.jar"
@@ -254,7 +253,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set -euo pipefail
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           curl -fL --retry 3 https://services.gradle.org/distributions/gradle-3.5-bin.zip -o "$RUNNER_TEMP/gradle-3.5-bin.zip"
           unzip -q "$RUNNER_TEMP/gradle-3.5-bin.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-3.5/bin" >> "$GITHUB_PATH"
@@ -278,7 +277,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set -euo pipefail
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage compile --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
             --command '{"id":"clang-preflight","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && test \"$(readlink -f \"$(command -v clang)\")\" = \"$(readlink -f \"$LLVM_ROOT/bin/clang\")\" && clang --version | grep -q \"^clang version 5\\\\.0\\\\.0\""]}' \
@@ -289,7 +288,7 @@ jobs:
         continue-on-error: true
         shell: bash
         run: |
-          set -euo pipefail
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           GRADLE_ROOT="$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle"
           test -f "$GRADLE_ROOT/gradlew"
           test -f "$GRADLE_ROOT/build.gradle"
@@ -318,7 +317,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set -euo pipefail
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           cd "$GITHUB_WORKSPACE"
           MARKER="$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-build.ok"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage host-editor-build --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
@@ -328,7 +327,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set -euo pipefail
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage host-editor-smoke --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
             --command '{"id":"editor-smoke","depends_on_stage_commands":["host-editor-build/editor-build"],"requires_paths":["artifacts/checkpoints/markers/host-editor-build.ok"],"outputs":["artifacts/checkpoints/markers/host-editor-smoke.ok"],"argv":["bash","-lc","set -euo pipefail; BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; EDITOR=\"$BIN/UE4Editor-Cmd\"; if ldd \"$EDITOR\" | grep -q \"not found\"; then echo unresolved shared libraries; exit 1; fi; timeout --signal=TERM --kill-after=15s 120s \"$EDITOR\" -nullrhi -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput -version > \"$RUNNER_TEMP/editor-startup.log\" 2>&1; tail -100 \"$RUNNER_TEMP/editor-startup.log\"; mkdir -p \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers\"; printf verified > \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-smoke.ok\""]}'
@@ -337,6 +336,7 @@ jobs:
         if: always()
         shell: bash
         run: |
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           set +e
           cd "$RUNNER_TEMP/ue419/Engine"
           export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
@@ -438,7 +438,7 @@ jobs:
           INITIALIZE_DIAGNOSTICS_OUTCOME: ${{ steps.initialize-diagnostics.outcome }}
         shell: bash
         run: |
-          set -euo pipefail
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           REPORT="artifacts/diagnostics/continuation-summary.json"
           if [ ! -s "$REPORT" ]; then
             echo "ERROR: command-level diagnostic summary was not produced"
