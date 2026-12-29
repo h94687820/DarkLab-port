@@ -395,15 +395,45 @@ class RecoveryIntegrationTests(unittest.TestCase):
                 {"PARTIAL_SUCCESS", "SUCCESS"},
             )
 
-    def test_command_batch_rejects_duplicate_ids_but_not_dependency_failures(self):
+    def test_duplicate_command_id_is_partial_and_later_commands_still_run(self):
+        import json
         from ue419_stage_runner import run_command_batch
         with tempfile.TemporaryDirectory(prefix="darklab-command-ids-") as temp:
             root = Path(temp)
-            with self.assertRaises(ValueError):
-                run_command_batch("compile", root, root / "logs", [
-                    {"id": "same", "argv": [sys.executable, "-c", "pass"]},
-                    {"id": "same", "argv": [sys.executable, "-c", "pass"]},
-                ])
+            marker = root / "last-command-ran"
+            run_command_batch("compile", root, root / "logs", [
+                {"id": "same", "argv": [sys.executable, "-c", "print('first')"]},
+                {"id": "same", "argv": [sys.executable, "-c", "print('duplicate still attempted')"]},
+                {"id": "last", "argv": [sys.executable, "-c",
+                 f"from pathlib import Path; Path({str(marker)!r}).write_text('ran')"]},
+            ])
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            events = report["stages"][0]["commands"]
+            self.assertEqual([event["command_status"] for event in events],
+                             ["SUCCESS", "PARTIAL_SUCCESS", "SUCCESS"])
+            self.assertTrue(events[1]["execution_attempted"])
+            self.assertIn("duplicate command id", events[1]["spec_errors"][0])
+            self.assertTrue(marker.is_file())
+            self.assertEqual(report["stages"][0]["step_status"], "PARTIAL_SUCCESS")
+
+    def test_invalid_command_specification_does_not_stop_later_commands(self):
+        import json
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-invalid-command-") as temp:
+            root = Path(temp)
+            marker = root / "later-command-ran"
+            run_command_batch("compile", root, root / "logs", [
+                {"id": "invalid", "argv": "not-an-array"},
+                {"id": "valid", "argv": [sys.executable, "-c",
+                 f"from pathlib import Path; Path({str(marker)!r}).write_text('ran')"]},
+            ])
+            report = json.loads((root / "artifacts/diagnostics/continuation-summary.json").read_text())
+            events = report["stages"][0]["commands"]
+            self.assertEqual(events[0]["command_status"], "PARTIAL_SUCCESS")
+            self.assertFalse(events[0]["execution_attempted"])
+            self.assertEqual(events[1]["command_status"], "SUCCESS")
+            self.assertTrue(marker.is_file())
+
 
     def test_cook_stage_and_pak_manifest_helpers_remain_available_for_validation(self):
         from ue419_stage_runner import collect_stage_manifest
