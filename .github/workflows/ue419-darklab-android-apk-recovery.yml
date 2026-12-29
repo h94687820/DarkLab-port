@@ -431,7 +431,8 @@ jobs:
         if: always()
         env:
           GRADLE_REBIND_OUTCOME: ${{ steps.rebind-gradle.outcome }}
-          EDITOR_BUILD_OUTCOME: ${{ steps.editor-build.outcome }}\n          EDITOR_SMOKE_OUTCOME: ${{ steps.editor-smoke.outcome }}
+          EDITOR_BUILD_OUTCOME: ${{ steps.editor-build.outcome }}
+          EDITOR_SMOKE_OUTCOME: ${{ steps.editor-smoke.outcome }}
         shell: bash
         run: |
           set -euo pipefail
@@ -446,7 +447,8 @@ jobs:
           report = json.loads(report_path.read_text(encoding="utf-8"))
           preparation = {
               "gradle_rebind": os.environ.get("GRADLE_REBIND_OUTCOME", "missing"),
-              "editor_build": os.environ.get("EDITOR_BUILD_OUTCOME", "missing"),\n              "editor_smoke": os.environ.get("EDITOR_SMOKE_OUTCOME", "missing"),
+              "editor_build": os.environ.get("EDITOR_BUILD_OUTCOME", "missing"),
+              "editor_smoke": os.environ.get("EDITOR_SMOKE_OUTCOME", "missing"),
           }
           report["preparation_steps"] = preparation
           if report.get("build_status") != "success" or any(
