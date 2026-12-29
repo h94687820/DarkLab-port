@@ -257,17 +257,20 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
 
 
 
-def _verified_nonempty_path(workspace: Path, relative: str,\n                            not_before_ns: int | None = None) -> tuple[bool, str | None]:
+def _verified_nonempty_path(workspace: Path, relative: str,\n                            not_before_ns: int | None = None,\n                            allowed_suffixes: list[str] | None = None) -> tuple[bool, str | None]:
     """Verify a declared partial output is inside the workspace and non-empty."""
     candidate = (workspace / relative).resolve()
     if not candidate.is_relative_to(workspace.resolve()):
         return False, "path escapes workspace"
     if not candidate.exists():
         return False, "path does not exist"
+    suffixes = {suffix.lower() for suffix in allowed_suffixes} if allowed_suffixes else None
     if candidate.is_file():
         stat = candidate.stat()
         if stat.st_size <= 0:
             return False, "file is empty"
+        if suffixes and candidate.suffix.lower() not in suffixes:
+            return False, "file extension is not an allowed output type"
         if not_before_ns is not None and stat.st_mtime_ns < not_before_ns:
             return False, "file was not modified during this command"
         return True, None
@@ -278,12 +281,14 @@ def _verified_nonempty_path(workspace: Path, relative: str,\n                   
             stat = child.stat()
             if stat.st_size <= 0:
                 continue
+            if suffixes and child.suffix.lower() not in suffixes:
+                continue
             if not_before_ns is not None and stat.st_mtime_ns < not_before_ns:
                 continue
             if not child.resolve().is_relative_to(workspace.resolve()):
                 continue
             return True, None
-        return False, "directory contains no non-empty output created during this command"
+        return False, "directory contains no non-empty matching output created during this command"
     return False, "path is neither a regular file nor directory"
 
 
@@ -417,7 +422,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             else:
                 declared_partial_outputs = item.get("partial_outputs", [])
                 for rel in declared_partial_outputs:
-                    valid, reason = _verified_nonempty_path(workspace, rel, not_before_ns=started_ns)
+                    valid, reason = _verified_nonempty_path(\n                        workspace, rel, not_before_ns=started_ns,\n                        allowed_suffixes=item.get("partial_output_suffixes"),\n                    )
                     partial_checks.append({"path": rel, "verified": valid, "reason": reason})
                 status = (
                     "partial_success"
