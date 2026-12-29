@@ -453,6 +453,7 @@ jobs:
           PAK_STAGE_OUTCOME: ${{ steps.pak-stage.outcome }}
           PACKAGE_STAGE_OUTCOME: ${{ steps.package-stage.outcome }}
           COMPILE_STAGE_OUTCOME: ${{ steps.compile-stage.outcome }}
+          UAT_PREFLIGHT_OUTCOME: ${{ steps.uat-preflight.outcome }}
         shell: bash
         run: |
           set -euo pipefail
@@ -474,6 +475,7 @@ jobs:
               "pak_runner": os.environ.get("PAK_STAGE_OUTCOME", "missing"),
               "package_runner": os.environ.get("PACKAGE_STAGE_OUTCOME", "missing"),
               "compile_runner": os.environ.get("COMPILE_STAGE_OUTCOME", "missing"),
+              "uat_preflight_runner": os.environ.get("UAT_PREFLIGHT_OUTCOME", "missing"),
           }
           report["preparation_steps"] = preparation
           if report.get("build_status") != "success" or any(
