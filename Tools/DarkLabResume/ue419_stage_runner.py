@@ -473,7 +473,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
         if log_path.is_file():
             log_hash, log_size = digest_file(log_path)
         else:
-            log_hash, log_size = digest_text(""), 0
+            log_hash, log_size = hashlib.sha256(b"").hexdigest(), 0
 
         event = {
             "schema": 5,
