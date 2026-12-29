@@ -367,7 +367,9 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
 
         output_checks = []
         for rel in item.get("outputs", []):
-            valid, reason = _verified_nonempty_path(workspace, rel)
+            valid, reason = _verified_nonempty_path(
+                workspace, rel, not_before_ns=started_ns,
+            )
             output_checks.append({"path": rel, "verified": valid, "reason": reason})
 
         partial_checks = []
