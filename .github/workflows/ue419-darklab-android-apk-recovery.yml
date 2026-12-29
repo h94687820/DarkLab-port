@@ -479,7 +479,7 @@ jobs:
           shell_events = []
           if shell_events_path.is_file():
               for line in shell_events_path.read_text(encoding="utf-8", errors="replace").splitlines():
-                  parts = line.split("\\t", 3)
+                  parts = line.split("\t", 3)
                   if len(parts) == 4:
                       shell_events.append({
                           "command_status": parts[0],
