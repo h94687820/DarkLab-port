@@ -373,11 +373,12 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
         blocked_reason = None
         partial_checks = []
         success_checks = []
-        if failed_dependencies or missing_paths:
+        if failed_dependencies or failed_stage_dependencies or missing_paths:
             status = "blocked"
             exit_code = None
             blocked_reason = {
                 "failed_dependencies": failed_dependencies,
+                "failed_stage_dependencies": failed_stage_dependencies,
                 "missing_required_paths": missing_paths,
             }
             log_path.write_text(
@@ -442,6 +443,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             "finished_at": time.time(),
             "argv": argv,
             "depends_on": dependencies,
+            "depends_on_stage_commands": stage_dependencies,
             "requires_paths": required_paths,
             "outputs": item.get("outputs", []),
             "output_checks": success_checks,
