@@ -333,15 +333,38 @@ jobs:
           tail -100 "$RUNNER_TEMP/editor-startup.log"
           echo "RESULT=UE419_EDITOR_CMD_READY"
 
-      - name: Cook and package DarkLab Android with per-command continuation
+      - name: Cook DarkLab Android content
         if: always()
         shell: bash
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
-          python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage cook-package --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
-            --command '{"id":"uat-cook","depends_on_stage_commands":["compile/android-target-compile"],"requires_paths":["Binaries/Android"],"outputs":["Saved/Cooked"],"partial_outputs":["Saved/Cooked"],"partial_output_suffixes":[".uasset",".umap",".uexp",".ubulk"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}' \
-            --command '{"id":"uat-stage-pak-package","depends_on":["uat-cook"],"requires_paths":["Binaries/Android","Intermediate/Android/APK/gradle/gradlew"],"partial_outputs":["Saved/StagedBuilds"],"partial_output_suffixes":[".apk",".pak",".obb"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -stage -pak -package -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
+          python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage cook --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
+            --command '{"id":"uat-cook","depends_on_stage_commands":["compile/android-target-compile"],"requires_paths":["Binaries/Android"],"outputs":["Saved/Cooked"],"partial_outputs":["Saved/Cooked"],"partial_output_suffixes":[".uasset",".umap",".uexp",".ubulk"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
+      - name: Stage cooked DarkLab Android content
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage stage --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
+            --command '{"id":"uat-stage","depends_on_stage_commands":["cook/uat-cook"],"requires_paths":["Saved/Cooked"],"outputs":["Saved/StagedBuilds"],"partial_outputs":["Saved/StagedBuilds"],"partial_output_suffixes":[".ini",".txt",".pak",".obb",".so",".apk"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -stage -skippak -skippackage -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
+      - name: Generate and validate Android PAK payload
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage pak --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
+            --command '{"id":"uat-pak","depends_on_stage_commands":["stage/uat-stage"],"requires_paths":["Saved/StagedBuilds"],"outputs":["Saved/StagedBuilds"],"partial_outputs":["Saved/StagedBuilds"],"partial_output_suffixes":[".pak"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -skipstage -pak -skippackage -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
+      - name: Package final DarkLab Android APK
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage package --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
+            --command '{"id":"uat-package","depends_on_stage_commands":["pak/uat-pak"],"requires_paths":["Saved/StagedBuilds"],"outputs":["artifacts/DarkLab-Android-Development.apk"],"partial_outputs":["Saved/StagedBuilds"],"partial_output_suffixes":[".apk"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -skipstage -skippak -package -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
       - name: Upload validated DarkLab Android APK
         if: always() && hashFiles('artifacts/DarkLab-Android-Development.apk') != '' && hashFiles('artifacts/checkpoints/cook-package.json') != ''
         uses: actions/upload-artifact@v4
