@@ -59,6 +59,8 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Initialize fresh diagnostics for this workflow run
+        id: initialize-diagnostics
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
@@ -68,6 +70,8 @@ jobs:
           echo "DARKLAB_DIAGNOSTICS_INITIALIZED_FOR_RUN=$GITHUB_RUN_ID"
 
       - name: Validate recovery code before expensive engine setup
+        id: validate-recovery
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
@@ -80,6 +84,8 @@ jobs:
           python3 -m unittest discover -s Tools/DarkLabResume -p 'test_*.py' -v
           python3 Tools/DarkLabResume/checkpoint_e2e.py auto --root "$RUNNER_TEMP/darklab-auto-recovery-e2e"
       - name: Verify project assets and runner capacity
+        id: project-assets
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
@@ -104,6 +110,8 @@ jobs:
           echo "RESULT=DARKLAB_ANDROID_PROJECT_LFS_READY"
 
       - name: Restore UE 4.19 source, Android NDK and host compiler
+        id: engine-setup
+        if: always()
         env:
           UE_SOURCE_TOKEN: ${{ secrets.UE_SOURCE_TOKEN }}
         shell: bash
@@ -190,6 +198,8 @@ jobs:
           echo "RESULT=UE419_HOST_CLANG50_READY"
 
       - name: Set up JDK 17 for Android SDK tools
+        id: jdk17-setup
+        if: always()
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -197,6 +207,8 @@ jobs:
           architecture: x64
 
       - name: Install Android SDK API 26 and Build Tools 26.0.2
+        id: android-sdk-setup
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
@@ -229,6 +241,8 @@ jobs:
           echo "RESULT=ANDROID_SDK_API26_READY"
 
       - name: Set up JDK 8 and Gradle 3.5 for UE 4.19 packaging
+        id: jdk8-setup
+        if: always()
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -236,6 +250,8 @@ jobs:
           architecture: x64
 
       - name: Install Gradle 3.5 and verify Android environment
+        id: gradle-setup
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
@@ -412,6 +428,14 @@ jobs:
           EDITOR_SMOKE_OUTCOME: ${{ steps.editor-smoke.outcome }}
           UAT_BUILDCOOKRUN_OUTCOME: ${{ steps.uat-buildcookrun.outcome }}
           COMPILE_STAGE_OUTCOME: ${{ steps.compile-stage.outcome }}
+          VALIDATE_RECOVERY_OUTCOME: ${{ steps.validate-recovery.outcome }}
+          PROJECT_ASSETS_OUTCOME: ${{ steps.project-assets.outcome }}
+          ENGINE_SETUP_OUTCOME: ${{ steps.engine-setup.outcome }}
+          JDK17_SETUP_OUTCOME: ${{ steps.jdk17-setup.outcome }}
+          ANDROID_SDK_SETUP_OUTCOME: ${{ steps.android-sdk-setup.outcome }}
+          JDK8_SETUP_OUTCOME: ${{ steps.jdk8-setup.outcome }}
+          GRADLE_SETUP_OUTCOME: ${{ steps.gradle-setup.outcome }}
+          INITIALIZE_DIAGNOSTICS_OUTCOME: ${{ steps.initialize-diagnostics.outcome }}
         shell: bash
         run: |
           set -euo pipefail
@@ -430,6 +454,14 @@ jobs:
               "editor_smoke": os.environ.get("EDITOR_SMOKE_OUTCOME", "missing"),
               "uat_buildcookrun": os.environ.get("UAT_BUILDCOOKRUN_OUTCOME", "missing"),
               "compile_runner": os.environ.get("COMPILE_STAGE_OUTCOME", "missing"),
+              "validate_recovery": os.environ.get("VALIDATE_RECOVERY_OUTCOME", "missing"),
+              "project_assets": os.environ.get("PROJECT_ASSETS_OUTCOME", "missing"),
+              "engine_setup": os.environ.get("ENGINE_SETUP_OUTCOME", "missing"),
+              "jdk17_setup": os.environ.get("JDK17_SETUP_OUTCOME", "missing"),
+              "android_sdk_setup": os.environ.get("ANDROID_SDK_SETUP_OUTCOME", "missing"),
+              "jdk8_setup": os.environ.get("JDK8_SETUP_OUTCOME", "missing"),
+              "gradle_setup": os.environ.get("GRADLE_SETUP_OUTCOME", "missing"),
+              "initialize_diagnostics": os.environ.get("INITIALIZE_DIAGNOSTICS_OUTCOME", "missing"),
           }
           report["preparation_steps"] = preparation
           if report.get("build_status") != "SUCCESS" or any(
