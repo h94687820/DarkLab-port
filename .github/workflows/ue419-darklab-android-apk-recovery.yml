@@ -37,7 +37,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Restore Android native compile outputs
-        if: ${{ inputs.resume_run_id != '' }}
+        if: always() && inputs.resume_run_id != ''
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
@@ -48,7 +48,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Restore generated Gradle packaging project
-        if: ${{ inputs.resume_run_id != '' }}
+        if: always() && inputs.resume_run_id != ''
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
