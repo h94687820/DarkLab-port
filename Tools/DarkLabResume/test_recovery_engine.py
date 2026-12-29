@@ -313,6 +313,8 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertEqual(commands[0]["actual_exit_code"], 31)
             self.assertIsNone(commands[2]["actual_exit_code"])
             self.assertEqual(commands[2]["blocked_reason"]["failed_dependencies"], ["compile-a"])
+            self.assertEqual(summary["stages"][0]["actual_status"], "failed")
+            self.assertEqual(summary["build_status"], "failed")
             self.assertFalse(summary["stages"][0]["outputs_validated"])
             self.assertFalse((root / "artifacts/checkpoints/compile.json").exists())
 
@@ -336,6 +338,84 @@ class RecoveryIntegrationTests(unittest.TestCase):
             commands = summary["stages"][0]["commands"]
             self.assertEqual(commands[0]["actual_status"], "blocked")
             self.assertEqual(commands[1]["actual_status"], "success")
+
+
+    def test_partial_command_outputs_allow_dependant_but_stage_stays_failed(self):
+        import json
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-partial-command-") as temp:
+            root = Path(temp)
+            marker = root / "dependent-ran"
+            producer = (
+                "from pathlib import Path; "
+                "p=Path('Saved/Cooked'); p.mkdir(parents=True, exist_ok=True); "
+                "(p/'partial.uasset').write_bytes(b'partial cooked output'); "
+                "raise SystemExit(37)"
+            )
+            consumer = (
+                "from pathlib import Path; "
+                "assert Path('Saved/Cooked/partial.uasset').is_file(); "
+                + f"Path({str(marker)!r}).write_text('ran')"
+            )
+            status = run_command_batch(
+                "cook-package", root, root / "logs", [
+                    {
+                        "id": "cook",
+                        "partial_outputs": ["Saved/Cooked"],
+                        "argv": [sys.executable, "-c", producer],
+                    },
+                    {
+                        "id": "stage-after-partial-cook",
+                        "depends_on": ["cook"],
+                        "requires_paths": ["Saved/Cooked"],
+                        "argv": [sys.executable, "-c", consumer],
+                    },
+                ],
+            )
+            self.assertEqual(status, 0)
+            self.assertTrue(marker.is_file())
+            report = json.loads(
+                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
+            )
+            stage = report["stages"][0]
+            self.assertEqual(stage["actual_status"], "failed")
+            self.assertEqual(report["build_status"], "failed")
+            self.assertEqual(
+                [item["actual_status"] for item in stage["commands"]],
+                ["partial_success", "success"],
+            )
+            self.assertEqual(stage["commands"][0]["actual_exit_code"], 37)
+            self.assertTrue(stage["commands"][0]["dependency_outputs_verified"])
+            self.assertFalse(stage["outputs_validated"])
+            self.assertFalse((root / "artifacts/checkpoints/cook-package.json").exists())
+
+    def test_nonzero_command_without_verified_partial_outputs_is_failed_and_blocks_dependant(self):
+        import json
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-invalid-partial-") as temp:
+            root = Path(temp)
+            status = run_command_batch(
+                "cook-package", root, root / "logs", [
+                    {
+                        "id": "cook",
+                        "partial_outputs": ["Saved/Cooked"],
+                        "argv": [sys.executable, "-c", "raise SystemExit(38)"],
+                    },
+                    {
+                        "id": "package",
+                        "depends_on": ["cook"],
+                        "argv": [sys.executable, "-c", "raise SystemExit(0)"],
+                    },
+                ],
+            )
+            self.assertEqual(status, 0)
+            report = json.loads(
+                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
+            )
+            commands = report["stages"][0]["commands"]
+            self.assertEqual(commands[0]["actual_status"], "failed")
+            self.assertEqual(commands[1]["actual_status"], "blocked")
+            self.assertEqual(report["stages"][0]["actual_status"], "failed")
 
 if __name__ == "__main__":
     unittest.main()
