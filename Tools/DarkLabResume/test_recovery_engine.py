@@ -528,3 +528,37 @@ class RecoveryIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_command_batch_rejects_self_dependency(self):
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-self-dependency-") as temp:
+            root = Path(temp)
+            with self.assertRaises(ValueError):
+                run_command_batch(
+                    "compile", root, root / "logs", [{
+                        "id": "loop",
+                        "depends_on": ["loop"],
+                        "argv": [sys.executable, "-c", "raise SystemExit(0)"],
+                    }],
+                )
+
+    def test_cook_stage_and_pak_manifests_require_their_own_outputs(self):
+        from ue419_stage_runner import collect_stage_manifest
+        with tempfile.TemporaryDirectory(prefix="darklab-stage-manifests-") as temp:
+            root = Path(temp)
+            cooked = root / "Saved/Cooked/Content"
+            cooked.mkdir(parents=True)
+            (cooked / "Map.umap").write_bytes(b"cooked-map")
+            cook_manifest = collect_stage_manifest("cook", root)
+            self.assertTrue(cook_manifest.is_file())
+
+            staged = root / "Saved/StagedBuilds/Android_ASTC"
+            staged.mkdir(parents=True)
+            (staged / "Game.ini").write_text("staged")
+            stage_manifest = collect_stage_manifest("stage", root)
+            self.assertTrue(stage_manifest.is_file())
+
+            (staged / "pakchunk0-Android_ASTC.pak").write_bytes(b"pak-data")
+            pak_manifest = collect_stage_manifest("pak", root)
+            self.assertTrue(pak_manifest.is_file())
+
