@@ -326,7 +326,8 @@ The updated tests have been authored but must be executed before this behavior i
 The production candidate workflow now represents the packaging path as separate dependent diagnostic stages:
 
 1. `compile`: Clang preflight followed by the Android target `Build.sh` invocation.
-2. `uat-preflight`: runs this exact engine's `BuildCookRun -Help` and requires the independent stage switches before downstream work is allowed.\n3. `cook`: UAT `BuildCookRun -cook`; validates non-empty `Saved/Cooked` outputs.
+2. `uat-preflight`: runs this exact engine's `BuildCookRun -Help` and requires the independent stage switches before downstream work is allowed.
+3. `cook`: UAT `BuildCookRun -cook`; validates non-empty `Saved/Cooked` outputs.
 4. `stage`: UAT `BuildCookRun -skipcook -stage -skippackage`; validates non-empty `Saved/StagedBuilds` outputs. It deliberately does not pass `-skippak`, because that switch means to reuse an already-built pak.
 5. `pak`: UAT `BuildCookRun -skipcook -skipstage -pak -skippackage`; validates that a non-empty `.pak` exists in the staged tree.
 6. `package`: UAT `BuildCookRun -skipcook -skipstage -skippak -package`; validates the resulting APK's package ID, ZIP alignment, ARMv7 and ARM64 UE libraries, and embedded cooked payload before writing the final APK artifact.
