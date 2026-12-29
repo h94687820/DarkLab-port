@@ -274,9 +274,13 @@ The production candidate workflow now has a command-batch adapter for the Compil
 
 - Each declared command has a stable command_id, its own argv, real exit code, status, timestamps, log path, log SHA-256, and log size.
 - A failed command does not stop later independent commands in the same batch.
-- Commands with failed dependencies or missing required paths are recorded as blocked; they are not launched.
-- The adapter returns zero to GitHub Actions only as a continuation signal. The report retains each command's real result.
-- A stage is full_success only when every command succeeds and the stage output manifest validates. Otherwise it is partial_success.
+- Each command has its own status: success, partial_success, failed, or blocked.
+- A non-zero command is partial_success only when its declared partial_outputs are verified as non-empty files or directories inside the workspace.
+- A dependent command may proceed after success or verified partial_success, provided its required paths are also present and non-empty.
+- A dependent command is blocked after failed/blocked dependencies or missing/empty required paths.
+- The adapter returns zero to GitHub Actions only as a continuation signal. The report retains each command's real exit code and result.
+- The enclosing stage is success only when every command exits zero and the stage output manifest validates. Any failed, partial_success, or blocked command makes the stage failed; stages never use partial_success.
+- The final workflow gate reports a failed build after diagnostics and artifact preservation if any required stage is not fully successful.
 - The previous stage manifest is invalidated before a new diagnostic batch, preventing stale output evidence from being reused.
 - Compile currently separates the Clang preflight from the Android target Build.sh invocation.
 - UAT is split into a Cook invocation and a dependent Stage/Pak/Package invocation. If Cook fails, Stage/Pak/Package is recorded as blocked, while independent workflow work and diagnostics continue.
@@ -287,3 +291,30 @@ Important boundary:
 - No per-asset Cook resume or arbitrary mid-process continuation is claimed.
 - The workflow's earlier toolchain installation and engine dependency acquisition steps are still prerequisite steps; this command-batch change does not magically make a missing toolchain usable. Their failures must still be diagnosed from their own logs.
 - The new synthetic tests are authored but have not been run. No GitHub Actions workflow or Unreal build was dispatched during this change.
+
+
+## 16. Command partial success versus stage result — 2026-12-29
+
+The command-batch contract was tightened to distinguish execution continuation from build success:
+
+- success: command exit code is zero.
+- partial_success: command exit code is non-zero, but every explicitly declared partial_outputs path exists, stays inside the workspace, and contains a non-empty file.
+- failed: command exit code is non-zero and its declared partial outputs cannot be verified.
+- blocked: a dependency did not produce success or verified partial success, or a required input path is missing/empty.
+
+A command with verified partial outputs is eligible to satisfy a dependency. This allows later work to continue from usable outputs without rewriting the command's real result as success.
+
+The enclosing stage has only success or failed as its build result. It is success only when every required command has exit code zero and the stage's final output manifest validates. A single partial_success, failed, or blocked command makes the stage failed. The wrapper's zero exit code remains a continuation-only signal for GitHub Actions and must never be interpreted as a successful build.
+
+The production workflow now declares:
+- Android target compile partial output: Binaries/Android.
+- UAT Cook partial output: Saved/Cooked.
+
+These are eligibility checks for downstream diagnostic continuation, not proof that the final APK is valid. The existing APK manifest validation and final workflow gate remain authoritative.
+
+Synthetic tests cover:
+- a non-zero command with verified partial output allowing its dependent command to run while the enclosing stage remains failed;
+- a non-zero command without verified partial output blocking its dependent command;
+- independent commands continuing after another command fails.
+
+The updated tests have been authored but must be executed before this behavior is considered runtime-verified. The production workflow has not yet been dispatched.
