@@ -26,7 +26,7 @@ jobs:
           lfs: true
 
       - name: Restore recovery database and manifests
-        if: ${{ inputs.resume_run_id != '' }}
+        if: always() && inputs.resume_run_id != ''
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
