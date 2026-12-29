@@ -346,7 +346,6 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
         command_id = str(item.get("id", f"command-{index}"))
         if not command_id or command_id in ids:
             raise ValueError(f"Missing or duplicate command id: {command_id!r}")
-        ids.add(command_id)
         argv = item.get("argv")
         if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
             raise ValueError(f"Command {command_id} requires a non-empty argv string array")
@@ -357,6 +356,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             raise ValueError(
                 f"Command {command_id} refers to dependencies not run earlier: {unknown_dependencies}"
             )
+        ids.add(command_id)
         failed_dependencies = [
             dep for dep in dependencies
             if outcomes.get(dep, {}).get("status") not in ("success", "partial_success")
