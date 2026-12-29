@@ -283,8 +283,9 @@ jobs:
           source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage compile --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
-            --command '{"id":"clang-preflight","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && test \"$(readlink -f \"$(command -v clang)\")\" = \"$(readlink -f \"$LLVM_ROOT/bin/clang\")\" && clang --version | grep -q \"^clang version 5\\\\.0\\\\.0\""]}' \
-            --command '{"id":"android-target-compile","depends_on":["clang-preflight"],"outputs":["Binaries/Android","Intermediate/Android/APK/gradle/gradlew"],"partial_outputs":["Binaries/Android"],"partial_output_suffixes":[".so",".a",".o"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE"]}'
+            --command '{"id":"clang-path-check","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && test \"$(readlink -f \"$(command -v clang)\")\" = \"$(readlink -f \"$LLVM_ROOT/bin/clang)\")\""]}' \
+            --command '{"id":"clang-version-check","argv":["bash","-lc","clang --version | grep -q \"^clang version 5\\\\.0\\\\.0\""]}' \
+            --command '{"id":"android-target-compile","depends_on":["clang-path-check","clang-version-check"],"outputs":["Binaries/Android","Intermediate/Android/APK/gradle/gradlew"],"partial_outputs":["Binaries/Android"],"partial_output_suffixes":[".so",".a",".o"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE"]}'
       - name: Rebind generated Gradle project to this runner's Android SDK and NDK
         id: rebind-gradle
         if: always()
