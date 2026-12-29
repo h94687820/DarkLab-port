@@ -62,7 +62,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf artifacts/diagnostics artifacts/checkpoints/markers
+          rm -rf artifacts/diagnostics artifacts/checkpoints
           mkdir -p artifacts/diagnostics artifacts/checkpoints/markers
           echo "DARKLAB_DIAGNOSTICS_INITIALIZED_FOR_RUN=$GITHUB_RUN_ID"
 
