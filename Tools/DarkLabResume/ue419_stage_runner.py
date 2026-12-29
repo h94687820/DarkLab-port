@@ -257,7 +257,7 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
 
 
 
-def _verified_nonempty_path(workspace: Path, relative: str) -> tuple[bool, str | None]:
+def _verified_nonempty_path(workspace: Path, relative: str,\n                            not_before_ns: int | None = None) -> tuple[bool, str | None]:
     """Verify a declared partial output is inside the workspace and non-empty."""
     candidate = (workspace / relative).resolve()
     if not candidate.is_relative_to(workspace.resolve()):
@@ -265,13 +265,25 @@ def _verified_nonempty_path(workspace: Path, relative: str) -> tuple[bool, str |
     if not candidate.exists():
         return False, "path does not exist"
     if candidate.is_file():
-        return (candidate.stat().st_size > 0,
-                None if candidate.stat().st_size > 0 else "file is empty")
+        stat = candidate.stat()
+        if stat.st_size <= 0:
+            return False, "file is empty"
+        if not_before_ns is not None and stat.st_mtime_ns < not_before_ns:
+            return False, "file was not modified during this command"
+        return True, None
     if candidate.is_dir():
         for child in candidate.rglob("*"):
-            if child.is_file() and child.stat().st_size > 0:
-                return True, None
-        return False, "directory contains no non-empty files"
+            if not child.is_file():
+                continue
+            stat = child.stat()
+            if stat.st_size <= 0:
+                continue
+            if not_before_ns is not None and stat.st_mtime_ns < not_before_ns:
+                continue
+            if not child.resolve().is_relative_to(workspace.resolve()):
+                continue
+            return True, None
+        return False, "directory contains no non-empty output created during this command"
     return False, "path is neither a regular file nor directory"
 
 
@@ -323,6 +335,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
                 missing_paths.append({"path": rel, "reason": reason})
 
         started = time.time()
+        started_ns = time.time_ns()
         log_path = log_dir / f"{stage}-{command_id}.log"
         blocked_reason = None
         partial_checks = []
@@ -360,7 +373,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             else:
                 declared_partial_outputs = item.get("partial_outputs", [])
                 for rel in declared_partial_outputs:
-                    valid, reason = _verified_nonempty_path(workspace, rel)
+                    valid, reason = _verified_nonempty_path(workspace, rel, not_before_ns=started_ns)
                     partial_checks.append({"path": rel, "verified": valid, "reason": reason})
                 status = (
                     "partial_success"
