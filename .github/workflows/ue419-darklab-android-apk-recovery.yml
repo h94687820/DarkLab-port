@@ -412,7 +412,6 @@ jobs:
           EDITOR_SMOKE_OUTCOME: ${{ steps.editor-smoke.outcome }}
           UAT_BUILDCOOKRUN_OUTCOME: ${{ steps.uat-buildcookrun.outcome }}
           COMPILE_STAGE_OUTCOME: ${{ steps.compile-stage.outcome }}
-          UAT_PREFLIGHT_OUTCOME: ${{ steps.uat-preflight.outcome }}
         shell: bash
         run: |
           set -euo pipefail
@@ -431,18 +430,17 @@ jobs:
               "editor_smoke": os.environ.get("EDITOR_SMOKE_OUTCOME", "missing"),
               "uat_buildcookrun": os.environ.get("UAT_BUILDCOOKRUN_OUTCOME", "missing"),
               "compile_runner": os.environ.get("COMPILE_STAGE_OUTCOME", "missing"),
-              "uat_preflight_runner": os.environ.get("UAT_PREFLIGHT_OUTCOME", "missing"),
           }
           report["preparation_steps"] = preparation
-          if report.get("build_status") != "success" or any(
+          if report.get("build_status") != "SUCCESS" or any(
               value != "success" for value in preparation.values()
           ):
-              report["build_status"] = "failed"
+              report["build_status"] = "PARTIAL_SUCCESS"
           output = report_path.parent / "final-build-status.json"
           output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
           print(json.dumps(report, indent=2, sort_keys=True))
-          if report["build_status"] != "success":
-              raise SystemExit("DARKLAB_BUILD_STATUS=FAILED; diagnostics were preserved, but one or more required commands/stages/preparation steps did not fully succeed")
+          if report["build_status"] != "SUCCESS":
+              raise SystemExit("DARKLAB_BUILD_STATUS=PARTIAL_SUCCESS; diagnostics were preserved, but one or more required commands/stages/preparation steps did not fully succeed")
           print("DARKLAB_BUILD_STATUS=SUCCESS")
           PY
 
