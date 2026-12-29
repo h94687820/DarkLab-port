@@ -407,8 +407,8 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             required_paths = []
 
         log_path = log_dir / f"{stage}-{index}-{safe_id}.log"
-        launch_error = "; ".join(spec_errors) if spec_errors else None
         execution_attempted = bool(argv_valid and cwd_valid)
+        launch_error = None if execution_attempted else "; ".join(spec_errors)
         exit_code = 126
 
         if execution_attempted:
