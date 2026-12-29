@@ -264,6 +264,10 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
     diagnostics = workspace / "artifacts/diagnostics"
     diagnostics.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
+    # Never let a checkpoint from a previous attempt validate this batch.
+    manifest_path = workspace / "artifacts/checkpoints" / f"{stage}.json"
+    if manifest_path.exists():
+        manifest_path.unlink()
     events = []
     outcomes = {}
     ids = set()
