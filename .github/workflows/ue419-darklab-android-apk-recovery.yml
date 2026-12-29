@@ -266,7 +266,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage compile --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
             --command '{"id":"clang-preflight","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && test \"$(readlink -f \"$(command -v clang)\")\" = \"$(readlink -f \"$LLVM_ROOT/bin/clang\")\" && clang --version | grep -q \"^clang version 5\\\\.0\\\\.0\""]}' \
-            --command '{"id":"android-target-compile","depends_on":["clang-preflight"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE"]}'
+            --command '{"id":"android-target-compile","depends_on":["clang-preflight"],"partial_outputs":["Binaries/Android"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE"]}'
       - name: Rebind generated Gradle project to this runner's Android SDK and NDK
         if: always()
         continue-on-error: true
@@ -330,7 +330,7 @@ jobs:
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage cook-package --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
-            --command '{"id":"uat-cook","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}' \
+            --command '{"id":"uat-cook","partial_outputs":["Saved/Cooked"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}' \
             --command '{"id":"uat-stage-pak-package","depends_on":["uat-cook"],"requires_paths":["Binaries/Android","Intermediate/Android/APK/gradle/gradlew"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -stage -pak -package -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
       - name: Upload validated DarkLab Android APK
         if: always() && hashFiles('artifacts/DarkLab-Android-Development.apk') != '' && hashFiles('artifacts/checkpoints/cook-package.json') != ''
@@ -385,6 +385,26 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
           compression-level: 0
+
+
+      - name: Enforce truthful final build status after diagnostics
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="artifacts/diagnostics/continuation-summary.json"
+          if [ ! -s "$REPORT" ]; then
+            echo "ERROR: command-level diagnostic summary was not produced"
+            exit 1
+          fi
+          python3 - "$REPORT" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1], encoding="utf-8"))
+          print(json.dumps(report, indent=2, sort_keys=True))
+          if report.get("build_status") != "success":
+              raise SystemExit("DARKLAB_BUILD_STATUS=FAILED; diagnostics completed but one or more required commands/stages did not fully succeed")
+          print("DARKLAB_BUILD_STATUS=SUCCESS")
+          PY
 
       - name: Preserve production build diagnostics
         if: always()
