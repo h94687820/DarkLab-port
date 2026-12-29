@@ -349,6 +349,8 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
 
         if isinstance(raw_item, dict):
             item = raw_item
+            if item.get("_spec_error"):
+                spec_errors.append(str(item["_spec_error"]))
         else:
             item = {}
             spec_errors.append("command entry must be a JSON object")
