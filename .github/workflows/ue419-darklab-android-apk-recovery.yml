@@ -69,6 +69,14 @@ jobs:
           run-id: ${{ inputs.resume_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Initialize fresh diagnostics for this workflow run
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf artifacts/diagnostics
+          mkdir -p artifacts/diagnostics
+          echo "DARKLAB_DIAGNOSTICS_INITIALIZED_FOR_RUN=$GITHUB_RUN_ID"
+
       - name: Validate recovery code before expensive engine setup
         shell: bash
         run: |
