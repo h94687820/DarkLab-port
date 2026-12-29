@@ -362,6 +362,7 @@ class RecoveryIntegrationTests(unittest.TestCase):
                     {
                         "id": "cook",
                         "partial_outputs": ["Saved/Cooked"],
+                        "partial_output_suffixes": [".uasset"],
                         "argv": [sys.executable, "-c", producer],
                     },
                     {
@@ -434,6 +435,7 @@ class RecoveryIntegrationTests(unittest.TestCase):
                     {
                         "id": "android-target-compile",
                         "partial_outputs": ["Binaries/Android"],
+                        "partial_output_suffixes": [".so"],
                         "argv": [sys.executable, "-c", compile_script],
                     }
                 ],
