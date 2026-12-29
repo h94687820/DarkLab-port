@@ -401,8 +401,17 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
                     stream.write(f"\nCOMMAND_LAUNCH_ERROR={type(exc).__name__}: {exc}\n")
                 exit_code = 127
 
+            declared_success_outputs = item.get("outputs", [])
+            success_checks = []
             if exit_code == 0:
-                status = "success"
+                for rel in declared_success_outputs:
+                    valid, reason = _verified_nonempty_path(workspace, rel)
+                    success_checks.append({"path": rel, "verified": valid, "reason": reason})
+                status = (
+                    "success"
+                    if not success_checks or all(check["verified"] for check in success_checks)
+                    else "failed"
+                )
             else:
                 declared_partial_outputs = item.get("partial_outputs", [])
                 for rel in declared_partial_outputs:
@@ -414,7 +423,9 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
                     else "failed"
                 )
 
-        dependency_outputs_verified = status == "success" or (
+        dependency_outputs_verified = (
+            status == "success" and (not success_checks or all(check["verified"] for check in success_checks))
+        ) or (
             status == "partial_success" and bool(partial_checks)
             and all(check["verified"] for check in partial_checks)
         )
@@ -431,6 +442,8 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             "argv": argv,
             "depends_on": dependencies,
             "requires_paths": required_paths,
+            "outputs": item.get("outputs", []),
+            "output_checks": success_checks,
             "partial_outputs": item.get("partial_outputs", []),
             "partial_output_checks": partial_checks,
             "dependency_outputs_verified": dependency_outputs_verified,
