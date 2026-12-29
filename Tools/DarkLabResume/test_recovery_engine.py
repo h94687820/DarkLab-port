@@ -268,7 +268,7 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertIn("synthetic compiler error", (logs / "compile-diagnostic.log").read_text())
             self.assertFalse((root / "artifacts/checkpoints/compile.json").exists())
 
-    def test_diagnostic_success_without_valid_outputs_is_still_partial(self):
+    def test_diagnostic_success_without_valid_outputs_marks_stage_failed(self):
         import json
         from ue419_stage_runner import run_stage_diagnostic
         with tempfile.TemporaryDirectory(prefix="darklab-diagnostic-validation-") as temp:
@@ -416,6 +416,50 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertEqual(commands[0]["actual_status"], "failed")
             self.assertEqual(commands[1]["actual_status"], "blocked")
             self.assertEqual(report["stages"][0]["actual_status"], "failed")
+
+
+    def test_verified_partial_compile_command_can_unlock_later_batch(self):
+        import json
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-cross-stage-partial-") as temp:
+            root = Path(temp)
+            compile_script = (
+                "from pathlib import Path; "
+                "p=Path('Binaries/Android'); p.mkdir(parents=True, exist_ok=True); "
+                "(p/'libpartial.so').write_bytes(b'partial native output'); "
+                "raise SystemExit(41)"
+            )
+            run_command_batch(
+                "compile", root, root / "logs", [
+                    {
+                        "id": "android-target-compile",
+                        "partial_outputs": ["Binaries/Android"],
+                        "argv": [sys.executable, "-c", compile_script],
+                    }
+                ],
+            )
+            marker = root / "cook-ran"
+            cook_script = f"from pathlib import Path; Path({str(marker)!r}).write_text('ran')"
+            run_command_batch(
+                "cook-package", root, root / "logs", [
+                    {
+                        "id": "uat-cook",
+                        "depends_on_stage_commands": ["compile/android-target-compile"],
+                        "requires_paths": ["Binaries/Android"],
+                        "argv": [sys.executable, "-c", cook_script],
+                    }
+                ],
+            )
+            self.assertTrue(marker.is_file())
+            report = json.loads(
+                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
+            )
+            compile_stage = next(x for x in report["stages"] if x["stage"] == "compile")
+            cook_stage = next(x for x in report["stages"] if x["stage"] == "cook-package")
+            self.assertEqual(compile_stage["actual_status"], "failed")
+            self.assertEqual(compile_stage["commands"][0]["actual_status"], "partial_success")
+            self.assertEqual(cook_stage["commands"][0]["actual_status"], "success")
+            self.assertEqual(report["build_status"], "failed")
 
 if __name__ == "__main__":
     unittest.main()
