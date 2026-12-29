@@ -462,6 +462,23 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertTrue(events[0].startswith("PARTIAL_SUCCESS\t"))
             self.assertIn("\t1\tfalse", events[0])
 
+    def test_shell_step_guard_keeps_pipefail_and_continues_after_failed_pipeline(self):
+        helper = Path(__file__).with_name("shell_step_guard.sh")
+        with tempfile.TemporaryDirectory(prefix="darklab-shell-pipefail-") as temp:
+            env = os.environ.copy()
+            env["RUNNER_TEMP"] = temp
+            env["GITHUB_RUN_ID"] = "shell-pipefail-test"
+            command = f"source {shlex.quote(str(helper))}; false | true; echo after-pipeline"
+            result = subprocess.run(
+                ["bash", "-c", command], env=env,
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("after-pipeline", result.stdout)
+            event_log = Path(temp) / "darklab-shell-events-shell-pipefail-test.tsv"
+            self.assertTrue(event_log.is_file())
+            self.assertTrue(event_log.read_text(encoding="utf-8").startswith("PARTIAL_SUCCESS\t"))
+
     def test_shell_step_guard_reports_success_when_all_commands_succeed(self):
         helper = Path(__file__).with_name("shell_step_guard.sh")
         with tempfile.TemporaryDirectory(prefix="darklab-shell-success-") as temp:
