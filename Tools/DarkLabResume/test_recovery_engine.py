@@ -494,5 +494,37 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertEqual(commands[1]["actual_status"], "blocked")
             self.assertEqual(report["stages"][0]["actual_status"], "failed")
 
+
+    def test_stale_partial_output_does_not_unlock_dependant(self):
+        import json
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-stale-partial-output-") as temp:
+            root = Path(temp)
+            stale = root / "Saved" / "Cooked" / "old.uasset"
+            stale.parent.mkdir(parents=True)
+            stale.write_bytes(b"old cooked output")
+            status = run_command_batch(
+                "cook-package", root, root / "logs", [
+                    {
+                        "id": "cook",
+                        "partial_outputs": ["Saved/Cooked"],
+                        "partial_output_suffixes": [".uasset"],
+                        "argv": [sys.executable, "-c", "raise SystemExit(42)"],
+                    },
+                    {
+                        "id": "package",
+                        "depends_on": ["cook"],
+                        "argv": [sys.executable, "-c", "raise SystemExit(0)"],
+                    },
+                ],
+            )
+            self.assertEqual(status, 0)
+            report = json.loads(
+                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
+            )
+            commands = report["stages"][0]["commands"]
+            self.assertEqual(commands[0]["actual_status"], "failed")
+            self.assertEqual(commands[1]["actual_status"], "blocked")
+
 if __name__ == "__main__":
     unittest.main()
