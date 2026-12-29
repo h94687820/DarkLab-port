@@ -276,6 +276,7 @@ jobs:
             --command '{"id":"clang-preflight","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && test \"$(readlink -f \"$(command -v clang)\")\" = \"$(readlink -f \"$LLVM_ROOT/bin/clang\")\" && clang --version | grep -q \"^clang version 5\\\\.0\\\\.0\""]}' \
             --command '{"id":"android-target-compile","depends_on":["clang-preflight"],"outputs":["Binaries/Android","Intermediate/Android/APK/gradle/gradlew"],"partial_outputs":["Binaries/Android"],"partial_output_suffixes":[".so",".a",".o"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE"]}'
       - name: Rebind generated Gradle project to this runner's Android SDK and NDK
+        id: rebind-gradle
         if: always()
         continue-on-error: true
         shell: bash
@@ -304,6 +305,7 @@ jobs:
           grep -F "ndk.dir=$NDKROOT" "$GRADLE_ROOT/local.properties"
 
       - name: Build Linux UE4Editor-Cmd host required by UAT
+        id: editor-cmd
         if: always()
         continue-on-error: true
         shell: bash
@@ -414,12 +416,21 @@ jobs:
 
       - name: Enforce truthful final build status after diagnostics
         if: always()
+        env:
+          GRADLE_REBIND_OUTCOME: ${{ steps.rebind-gradle.outcome }}
+          EDITOR_CMD_OUTCOME: ${{ steps.editor-cmd.outcome }}
         shell: bash
         run: |
           set -euo pipefail
           REPORT="artifacts/diagnostics/continuation-summary.json"
           if [ ! -s "$REPORT" ]; then
             echo "ERROR: command-level diagnostic summary was not produced"
+            exit 1
+          fi
+          echo "GRADLE_REBIND_OUTCOME=$GRADLE_REBIND_OUTCOME"
+          echo "EDITOR_CMD_OUTCOME=$EDITOR_CMD_OUTCOME"
+          if [ "$GRADLE_REBIND_OUTCOME" != "success" ] || [ "$EDITOR_CMD_OUTCOME" != "success" ]; then
+            echo "DARKLAB_BUILD_STATUS=FAILED; a required preparation step failed"
             exit 1
           fi
           python3 - "$REPORT" <<'PY'
