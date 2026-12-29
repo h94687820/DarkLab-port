@@ -257,7 +257,7 @@ The manual production candidate workflow now has a diagnostic continuation path 
 
 - The stage adapter captures the command's real exit code, stdout/stderr log, log SHA-256, and output-validation result.
 - It deliberately returns exit code 0 to GitHub Actions after recording the real result. This is a control-flow signal only; it does not mark build output complete.
-- A command failure is recorded as `partial_success`; a command that exits zero but fails output validation is also `partial_success`.
+- A non-zero command or a command that exits zero but fails output validation is recorded as `failed` in this legacy stage-level mode; it is never labelled `partial_success`.
 - Only a command that exits zero and passes output-manifest validation is recorded as `full_success`.
 - Failed or unvalidated outputs are not checkpointed by this diagnostic path and cannot satisfy the validated-APK upload gate.
 - Gradle rebind and Linux UE4Editor-Cmd preparation use `if: always()` plus `continue-on-error: true` so their failure does not suppress the later UAT diagnostic attempt. Their failures remain visible in Actions outcomes and logs.
@@ -283,7 +283,7 @@ The production candidate workflow now has a command-batch adapter for the Compil
 - The final workflow gate reports a failed build after diagnostics and artifact preservation if any required stage is not fully successful.
 - The previous stage manifest is invalidated before a new diagnostic batch, preventing stale output evidence from being reused.
 - Compile currently separates the Clang preflight from the Android target Build.sh invocation.
-- UAT is split into a Cook invocation and a dependent Stage/Pak/Package invocation. If Cook fails, Stage/Pak/Package is recorded as blocked, while independent workflow work and diagnostics continue.
+- UAT is split into a Cook invocation and a dependent Stage/Pak/Package invocation. Stage/Pak/Package is blocked when Cook fails without verified partial outputs; it may continue after Cook partial_success only when the declared cooked asset outputs pass freshness/type validation. Independent workflow work and diagnostics continue either way.
 
 Important boundary:
 - Build.sh remains one compiler command. If UBT/Build.sh internally aborts, this wrapper cannot continue individual translation units that UBT did not expose as independent invocations.
