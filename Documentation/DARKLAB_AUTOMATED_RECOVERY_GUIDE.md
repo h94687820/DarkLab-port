@@ -249,3 +249,20 @@ The adapter is `Tools/DarkLabResume/ue419_stage_runner.py`. It fingerprints the 
 The Cook+Package UAT call remains a single opaque unit. The workflow does not claim per-asset Cook continuation or arbitrary mid-Cook recovery. A failed UAT unit is rerun as a whole after a new revision. The Linux UE4Editor-Cmd host is rebuilt on continuation; it is not yet checkpointed across runs.
 
 The APK is published only after checking the package ID, ZIP alignment, ARMv7/ARM64 native libraries, and at least 1 MiB of cooked PAK/OBB data embedded inside the APK, so the published APK is self-contained. This workflow is authored but must not be described as passing until manually dispatched and its logs and artifact are inspected. A real-device install and gameplay test remain necessary.
+
+
+## 14. Diagnostic continuation mode — 2026-12-29
+
+The manual production candidate workflow now has a diagnostic continuation path for its Compile and combined UAT Cook/Stage/Pak/Package stage adapters.
+
+- The stage adapter captures the command's real exit code, stdout/stderr log, log SHA-256, and output-validation result.
+- It deliberately returns exit code 0 to GitHub Actions after recording the real result. This is a control-flow signal only; it does not mark build output complete.
+- A command failure is recorded as `partial_success`; a command that exits zero but fails output validation is also `partial_success`.
+- Only a command that exits zero and passes output-manifest validation is recorded as `full_success`.
+- Failed or unvalidated outputs are not checkpointed by this diagnostic path and cannot satisfy the validated-APK upload gate.
+- Gradle rebind and Linux UE4Editor-Cmd preparation use `if: always()` plus `continue-on-error: true` so their failure does not suppress the later UAT diagnostic attempt. Their failures remain visible in Actions outcomes and logs.
+- Diagnostic reports are written to `artifacts/diagnostics/continuation-events.jsonl` and `continuation-summary.json`.
+
+Scope boundary: this is stage-level continuation. It does not continue inside a single opaque UBT or UAT process after that process aborts, and it does not provide per-asset or mid-Cook resume. It ensures a failed Compile stage does not automatically prevent later rebind/editor/UAT attempts. Missing prerequisites can still cause later stages to fail independently. Earlier toolchain acquisition and SDK setup steps remain strict prerequisites and can still stop the job.
+
+No GitHub Actions workflow, build, UBT, UAT/Cook, Gradle, or APK test was dispatched or executed as part of this change. The synthetic tests are authored but not run.
