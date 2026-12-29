@@ -268,7 +268,7 @@ Every command attempted by the production command-batch adapter has exactly one 
 - SUCCESS: the command exits with code zero and all declared required outputs validate.
 - PARTIAL_SUCCESS: the command was attempted but its exit code was non-zero, or one or more declared outputs could not be validated.
 
-There are no FAILED or BLOCKED command statuses. The real exit code is always retained. A command that cannot launch is still recorded as PARTIAL_SUCCESS with launch error details and exit code 127.
+There are no FAILED or BLOCKED command statuses. The real process exit code is retained. A process that cannot launch is recorded as PARTIAL_SUCCESS with launch error details and exit code 127. A malformed command specification is recorded as PARTIAL_SUCCESS with execution_attempted=false and wrapper code 126; later valid batch entries are still attempted. Duplicate IDs are made unique for log storage, marked partial, and the duplicate command is still attempted when its argv and working directory are safe.
 
 A command's dependency declarations and required input paths are diagnostic metadata only. They never suppress a later command in the same batch. Missing inputs are recorded in required_path_checks; the command is still launched so its own toolchain/runtime can produce the relevant diagnostic. A dependent command is not automatically considered successful merely because it ran: its own exit code and output checks determine its status.
 
@@ -277,7 +277,7 @@ The enclosing step is SUCCESS only when every command is SUCCESS and the step's 
 ### Unreal build boundaries
 
 - Android target compilation through Build.sh remains one command. The wrapper does not claim to continue translation units that UBT itself did not expose as independent invocations.
-- UE 4.19 BuildCookRun runs Cook, Stage, Pak and Package as one invocation. The workflow no longer splits these operations into separate UAT calls or depends on unproven skip-switch hand-offs.
+- UE 4.19 BuildCookRun runs Cook, Stage, Pak and Package as one invocation. The workflow no longer splits these operations into separate UAT calls or depends on unproven skip-switch hand-offs; the runner CLI no longer exposes the old split-stage choices.
 - Host editor build is now attempted independently from its alias creation and output validation. The editor smoke check separately attempts shared-library inspection, editor startup, log collection and marker validation; failure in one diagnostic command does not suppress the later checks.
 - Stale staged payload, Gradle package outputs and APK files are cleaned by independent commands before the single BuildCookRun command. A cleanup error is recorded but does not prevent the UAT attempt.
 - No per-asset Cook resume or arbitrary mid-process UAT continuation is claimed. If BuildCookRun aborts, its command status is PARTIAL_SUCCESS; the other independent workflow steps and diagnostics still get their opportunity to run.
