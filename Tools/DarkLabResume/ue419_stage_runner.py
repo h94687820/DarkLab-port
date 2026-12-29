@@ -441,7 +441,8 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
                 for rel in declared_partial_outputs:
                     valid, reason = _verified_nonempty_path(
                         workspace, rel, not_before_ns=started_ns,
-                        allowed_suffixes=item.get("partial_output_suffixes"),\n                    )
+                        allowed_suffixes=item.get("partial_output_suffixes"),
+                    )
                     partial_checks.append({"path": rel, "verified": valid, "reason": reason})
                 status = (
                     "partial_success"
