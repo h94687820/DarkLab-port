@@ -389,11 +389,16 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             cwd_value = "."
             cwd_valid = False
         else:
-            command_cwd = (workspace / cwd_value).resolve()
-            cwd_valid = command_cwd.is_relative_to(workspace)
-            if not cwd_valid:
-                spec_errors.append("cwd escapes workspace")
+            try:
+                command_cwd = (workspace / cwd_value).resolve()
+                cwd_valid = command_cwd.is_relative_to(workspace)
+                if not cwd_valid:
+                    spec_errors.append("cwd escapes workspace")
+                    command_cwd = workspace
+            except (OSError, ValueError) as exc:
+                spec_errors.append(f"invalid cwd: {type(exc).__name__}: {exc}")
                 command_cwd = workspace
+                cwd_valid = False
 
         output_paths = item.get("outputs", [])
         if not isinstance(output_paths, list) or not all(isinstance(x, str) for x in output_paths):
@@ -427,7 +432,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
                         stdout=stream, stderr=subprocess.STDOUT, check=False,
                     )
                     exit_code = result.returncode
-            except OSError as exc:
+            except (OSError, ValueError) as exc:
                 exit_code = 127
                 launch_error = "; ".join(filter(None, [
                     launch_error, f"{type(exc).__name__}: {exc}",
