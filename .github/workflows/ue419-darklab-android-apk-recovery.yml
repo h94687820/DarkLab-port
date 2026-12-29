@@ -319,9 +319,14 @@ jobs:
         run: |
           source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           cd "$GITHUB_WORKSPACE"
+          BIN="$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux"
+          ENGINE="$RUNNER_TEMP/ue419/Engine"
           MARKER="$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-build.ok"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage host-editor-build --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
-            --command '{"id":"editor-build","outputs":["artifacts/checkpoints/markers/host-editor-build.ok"],"argv":["bash","-lc","set -euo pipefail; ENGINE=\"$RUNNER_TEMP/ue419/Engine\"; BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; MARKER=\"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-build.ok\"; rm -f \"$MARKER\"; if [ ! -x \"$BIN/UE4Editor-Cmd\" ] && [ ! -x \"$BIN/UE4Editor\" ]; then cd \"$ENGINE\"; Engine/Build/BatchFiles/Linux/Build.sh UE4Editor Linux Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE; fi; if [ ! -x \"$BIN/UE4Editor-Cmd\" ] && [ -x \"$BIN/UE4Editor\" ]; then ln -s UE4Editor \"$BIN/UE4Editor-Cmd\"; fi; test -x \"$BIN/UE4Editor-Cmd\"; mkdir -p \"$(dirname \"$MARKER\")\"; printf verified > \"$MARKER\""]}'
+            --command '{"id":"remove-old-editor-marker","argv":["bash","-lc","rm -f \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-build.ok\""]}' \
+            --command '{"id":"editor-build","argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; ENGINE=\"$RUNNER_TEMP/ue419/Engine\"; if [ ! -x \"$BIN/UE4Editor-Cmd\" ] && [ ! -x \"$BIN/UE4Editor\" ]; then cd \"$ENGINE\" || exit 127; Engine/Build/BatchFiles/Linux/Build.sh UE4Editor Linux Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE; fi"]}' \
+            --command '{"id":"editor-cmd-alias","argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; if [ ! -x \"$BIN/UE4Editor-Cmd\" ] && [ -x \"$BIN/UE4Editor\" ]; then ln -s UE4Editor \"$BIN/UE4Editor-Cmd\"; fi"]}' \
+            --command '{"id":"editor-build-output-validation","outputs":["artifacts/checkpoints/markers/host-editor-build.ok"],"argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; test -x \"$BIN/UE4Editor-Cmd\" && mkdir -p \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers\" && printf verified > \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-build.ok\""]}'
       - name: Smoke-test Linux UE4Editor-Cmd before UAT
         id: editor-smoke
         if: always()
@@ -330,24 +335,28 @@ jobs:
           source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage host-editor-smoke --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
-            --command '{"id":"editor-smoke","depends_on_stage_commands":["host-editor-build/editor-build"],"requires_paths":["artifacts/checkpoints/markers/host-editor-build.ok"],"outputs":["artifacts/checkpoints/markers/host-editor-smoke.ok"],"argv":["bash","-lc","set -euo pipefail; BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; EDITOR=\"$BIN/UE4Editor-Cmd\"; if ldd \"$EDITOR\" | grep -q \"not found\"; then echo unresolved shared libraries; exit 1; fi; timeout --signal=TERM --kill-after=15s 120s \"$EDITOR\" -nullrhi -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput -version > \"$RUNNER_TEMP/editor-startup.log\" 2>&1; tail -100 \"$RUNNER_TEMP/editor-startup.log\"; mkdir -p \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers\"; printf verified > \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-smoke.ok\""]}'
+            --command '{"id":"editor-shared-library-check","argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; EDITOR=\"$BIN/UE4Editor-Cmd\"; ldd \"$EDITOR\" > \"$RUNNER_TEMP/editor-ldd.log\" 2>&1; rc=$?; cat \"$RUNNER_TEMP/editor-ldd.log\"; if [ \"$rc\" -ne 0 ] || grep -q \"not found\" \"$RUNNER_TEMP/editor-ldd.log\"; then exit 1; fi"]}' \
+            --command '{"id":"editor-startup-smoke","argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; EDITOR=\"$BIN/UE4Editor-Cmd\"; timeout --signal=TERM --kill-after=15s 120s \"$EDITOR\" -nullrhi -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput -version > \"$RUNNER_TEMP/editor-startup.log\" 2>&1; rc=$?; printf \"%s\" \"$rc\" > \"$RUNNER_TEMP/editor-smoke.exit\"; exit \"$rc\""]}' \
+            --command '{"id":"editor-smoke-log-tail","argv":["bash","-lc","if [ -f \"$RUNNER_TEMP/editor-startup.log\" ]; then tail -100 \"$RUNNER_TEMP/editor-startup.log\"; else echo \"Editor startup log was not produced\"; exit 1; fi"]}' \
+            --command '{"id":"editor-smoke-output-validation","outputs":["artifacts/checkpoints/markers/host-editor-smoke.ok"],"argv":["bash","-lc","test \"$(cat \"$RUNNER_TEMP/editor-smoke.exit\" 2>/dev/null)\" = 0 && test -s \"$RUNNER_TEMP/editor-startup.log\" && mkdir -p \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers\" && printf verified > \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-smoke.ok\""]}'
       - name: Run UE 4.19 BuildCookRun as one indivisible packaging operation
         id: uat-buildcookrun
         if: always()
         shell: bash
         run: |
           source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
-          set +e
-          cd "$RUNNER_TEMP/ue419/Engine"
           export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
           export ANDROID_SDK_ROOT="$RUNNER_TEMP/android-sdk"
           export NDKROOT="$RUNNER_TEMP/android-ndk-r12b"
-          UAT="Engine/Build/BatchFiles/RunUAT.sh"
           python3 "$GITHUB_WORKSPACE/Tools/DarkLabResume/ue419_stage_runner.py" batch \
             --stage cook-package \
             --workspace "$GITHUB_WORKSPACE" \
             --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
-            --command "{\"id\":\"uat-buildcookrun\",\"argv\":[\"bash\",\"-lc\",\"cd \\\"$RUNNER_TEMP/ue419/Engine\\\" && export ANDROID_HOME=\\\"$RUNNER_TEMP/android-sdk\\\" ANDROID_SDK_ROOT=\\\"$RUNNER_TEMP/android-sdk\\\" NDKROOT=\\\"$RUNNER_TEMP/android-ndk-r12b\\\" && rm -rf \\\"$GITHUB_WORKSPACE/Saved/StagedBuilds\\\" \\\"$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle/app/build/outputs\\\" && rm -f \\\"$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk\\\" && if [ -d \\\"$GITHUB_WORKSPACE/Binaries/Android\\\" ]; then find \\\"$GITHUB_WORKSPACE/Binaries/Android\\\" -type f -name \\\"*.apk\\\" -delete; fi && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\\\"$GITHUB_WORKSPACE/DarkLab.uproject\\\" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -stage -pak -package -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose\"]}"
+            --command '{"id":"clear-stale-staged-payload","argv":["bash","-lc","rm -rf \"$GITHUB_WORKSPACE/Saved/StagedBuilds\""]}' \
+            --command '{"id":"clear-stale-gradle-package-output","argv":["bash","-lc","rm -rf \"$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle/app/build/outputs\""]}' \
+            --command '{"id":"clear-stale-apk-artifact","argv":["bash","-lc","rm -f \"$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk\""]}' \
+            --command '{"id":"clear-stale-android-binary-apks","argv":["bash","-lc","if [ -d \"$GITHUB_WORKSPACE/Binaries/Android\" ]; then find \"$GITHUB_WORKSPACE/Binaries/Android\" -type f -name \"*.apk\" -delete; fi"]}' \
+            --command '{"id":"uat-buildcookrun","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" || exit 127; export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\"; bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -stage -pak -package -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
       - name: Upload validated DarkLab Android APK
         if: always() && hashFiles('artifacts/DarkLab-Android-Development.apk') != '' && hashFiles('artifacts/checkpoints/cook-package.json') != ''
         uses: actions/upload-artifact@v4
