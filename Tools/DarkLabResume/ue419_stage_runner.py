@@ -208,13 +208,13 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
                 stream.write(f"\\nCOMMAND_LAUNCH_ERROR={type(exc).__name__}: {exc}\\n")
                 exit_code = 127
         log_hash, log_size = digest_file(log_path)
-        status = "full_success" if exit_code == 0 else "partial_success"
+        status = "full_success" if exit_code == 0 else "failed"
         validation_error = None
         if exit_code == 0:
             try:
                 collect_stage_manifest(stage, workspace)
             except Exception as exc:
-                status = "partial_success"
+                status = "failed"
                 validation_error = f"{type(exc).__name__}: {exc}"
         event = {
             "schema": 1, "stage": stage, "actual_status": status,
@@ -239,7 +239,7 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
             "schema": 1, "workflow_status": "diagnostic_continuation_completed",
             "build_status": "full_success" if all(
                 item.get("actual_status") == "full_success" for item in previous
-            ) else "partial_success",
+            ) else "failed",
             "stages": previous,
         }
         temporary = summary_path.with_suffix(".json.tmp")
@@ -248,7 +248,7 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
         print("DARKLAB_DIAGNOSTIC_STAGE=" + json.dumps(event, sort_keys=True))
     except Exception as exc:
         print(f"DARKLAB_DIAGNOSTIC_ADAPTER_ERROR={type(exc).__name__}: {exc}")
-        fallback = {"schema": 1, "stage": stage, "actual_status": "partial_success",
+        fallback = {"schema": 1, "stage": stage, "actual_status": "failed",
                     "workflow_status": "continued", "adapter_error": f"{type(exc).__name__}: {exc}"}
         diagnostics.mkdir(parents=True, exist_ok=True)
         with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
