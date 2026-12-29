@@ -401,6 +401,7 @@ jobs:
             ${{ runner.temp }}/sdkmanager-licenses.log
             ${{ runner.temp }}/ue419-editor-build.log
             ${{ runner.temp }}/editor-startup.log
+            artifacts/diagnostics/
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
