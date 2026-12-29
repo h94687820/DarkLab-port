@@ -4,7 +4,7 @@
 # lets subsequent commands run, then returns a non-zero step result if any
 # command was partial. It does not change the command's real exit code in logs.
 set +e
-set -uo pipefail
+set -o pipefail
 
 DARKLAB_SHELL_FAILURE_COUNT=0
 DARKLAB_SHELL_EVENT_LOG="${RUNNER_TEMP:-/tmp}/darklab-shell-events-${GITHUB_RUN_ID:-local}.tsv"
