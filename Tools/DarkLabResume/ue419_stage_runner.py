@@ -318,14 +318,11 @@ def _verified_nonempty_path(workspace: Path, relative: str,
 
 def run_command_batch(stage: str, workspace: Path, log_dir: Path,
                       commands: list[dict]) -> int:
-    """Attempt every command in a diagnostic batch; never dependency-block execution.
-
-    Command results are strictly SUCCESS or PARTIAL_SUCCESS. Dependency and
-    required-path metadata is retained as diagnostic context only. A missing
-    prerequisite is allowed to surface as the command's own launch/runtime
-    error instead of suppressing the attempt.
-    """
+    """Attempt every batch entry; dependency and specification errors never block later entries."""
+    import re
     import time
+
+    workspace = workspace.resolve()
     diagnostics = workspace / "artifacts/diagnostics"
     diagnostics.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -333,69 +330,159 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
     if manifest_path.exists():
         manifest_path.unlink()
 
+    def verify_path(relative: str, *, not_before_ns: int | None = None,
+                    allowed_suffixes: list[str] | None = None) -> tuple[bool, str | None]:
+        try:
+            return _verified_nonempty_path(
+                workspace, relative, not_before_ns=not_before_ns,
+                allowed_suffixes=allowed_suffixes,
+            )
+        except Exception as exc:
+            return False, f"path verification error: {type(exc).__name__}: {exc}"
+
     events = []
     seen = set()
-    for index, item in enumerate(commands, 1):
-        command_id = str(item.get("id", f"command-{index}"))
-        if not command_id or command_id in seen:
-            raise ValueError(f"Missing or duplicate command id: {command_id!r}")
-        seen.add(command_id)
-        argv = item.get("argv")
-        if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
-            raise ValueError(f"Command {command_id} requires a non-empty argv string array")
-
-        command_cwd = (workspace / item.get("cwd", ".")).resolve()
-        if not command_cwd.is_relative_to(workspace.resolve()):
-            raise ValueError(f"Command {command_id} cwd escapes workspace")
-
+    for index, raw_item in enumerate(commands, 1):
         started = time.time()
         started_ns = time.time_ns()
-        log_path = log_dir / f"{stage}-{command_id}.log"
-        launch_error = None
-        try:
-            with log_path.open("w", encoding="utf-8", errors="replace") as stream:
-                stream.write("COMMAND_ID=" + command_id + "\n")
-                stream.write("COMMAND=" + shlex.join(argv) + "\n")
-                result = subprocess.run(
-                    argv, cwd=command_cwd, env=os.environ.copy(),
-                    stdout=stream, stderr=subprocess.STDOUT, check=False,
+        spec_errors = []
+
+        if isinstance(raw_item, dict):
+            item = raw_item
+        else:
+            item = {}
+            spec_errors.append("command entry must be a JSON object")
+
+        requested_id = str(item.get("id", f"command-{index}")).strip()
+        if not requested_id:
+            spec_errors.append("command id is empty")
+            requested_id = f"invalid-command-{index}"
+        if requested_id in seen:
+            spec_errors.append(f"duplicate command id: {requested_id}")
+            command_id = f"duplicate-{index}-{requested_id}"
+        else:
+            command_id = requested_id
+        seen.add(requested_id)
+        safe_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", command_id).strip("._")
+        if not safe_id:
+            safe_id = f"command-{index}"
+
+        argv = item.get("argv")
+        argv_valid = (
+            isinstance(argv, list) and bool(argv)
+            and all(isinstance(value, str) for value in argv)
+        )
+        if not argv_valid:
+            spec_errors.append("argv must be a non-empty array of strings")
+            argv = []
+
+        cwd_value = item.get("cwd", ".")
+        if not isinstance(cwd_value, str):
+            spec_errors.append("cwd must be a relative path string")
+            cwd_value = "."
+            cwd_valid = False
+        else:
+            command_cwd = (workspace / cwd_value).resolve()
+            cwd_valid = command_cwd.is_relative_to(workspace)
+            if not cwd_valid:
+                spec_errors.append("cwd escapes workspace")
+                command_cwd = workspace
+
+        output_paths = item.get("outputs", [])
+        if not isinstance(output_paths, list) or not all(isinstance(x, str) for x in output_paths):
+            spec_errors.append("outputs must be an array of relative path strings")
+            output_paths = []
+
+        partial_paths = item.get("partial_outputs", [])
+        if not isinstance(partial_paths, list) or not all(isinstance(x, str) for x in partial_paths):
+            spec_errors.append("partial_outputs must be an array of relative path strings")
+            partial_paths = []
+
+        required_paths = item.get("requires_paths", [])
+        if not isinstance(required_paths, list) or not all(isinstance(x, str) for x in required_paths):
+            spec_errors.append("requires_paths must be an array of relative path strings")
+            required_paths = []
+
+        log_path = log_dir / f"{stage}-{safe_id}.log"
+        launch_error = "; ".join(spec_errors) if spec_errors else None
+        execution_attempted = bool(argv_valid and cwd_valid)
+        exit_code = 126
+
+        if execution_attempted:
+            try:
+                with log_path.open("w", encoding="utf-8", errors="replace") as stream:
+                    stream.write("COMMAND_ID=" + command_id + "\n")
+                    stream.write("COMMAND=" + shlex.join(argv) + "\n")
+                    if spec_errors:
+                        stream.write("COMMAND_SPEC_WARNINGS=" + "; ".join(spec_errors) + "\n")
+                    result = subprocess.run(
+                        argv, cwd=command_cwd, env=os.environ.copy(),
+                        stdout=stream, stderr=subprocess.STDOUT, check=False,
+                    )
+                    exit_code = result.returncode
+            except OSError as exc:
+                exit_code = 127
+                launch_error = "; ".join(filter(None, [
+                    launch_error, f"{type(exc).__name__}: {exc}",
+                ]))
+                try:
+                    with log_path.open("a", encoding="utf-8", errors="replace") as stream:
+                        stream.write("\nCOMMAND_LAUNCH_ERROR=" + launch_error + "\n")
+                except OSError:
+                    pass
+        else:
+            try:
+                log_path.write_text(
+                    "COMMAND_ID=" + command_id + "\n"
+                    + "COMMAND_SPEC_ERROR=" + (launch_error or "invalid command specification") + "\n",
+                    encoding="utf-8",
                 )
-                exit_code = result.returncode
-        except OSError as exc:
-            exit_code = 127
-            launch_error = f"{type(exc).__name__}: {exc}"
-            with log_path.open("a", encoding="utf-8", errors="replace") as stream:
-                stream.write("\nCOMMAND_LAUNCH_ERROR=" + launch_error + "\n")
+            except OSError:
+                pass
 
         output_checks = []
-        for rel in item.get("outputs", []):
-            valid, reason = _verified_nonempty_path(
-                workspace, rel, not_before_ns=started_ns,
-            )
-            output_checks.append({"path": rel, "verified": valid, "reason": reason})
+        for relative in output_paths:
+            valid, reason = verify_path(relative, not_before_ns=started_ns)
+            output_checks.append({"path": relative, "verified": valid, "reason": reason})
 
         partial_checks = []
-        for rel in item.get("partial_outputs", []):
-            valid, reason = _verified_nonempty_path(
-                workspace, rel, not_before_ns=started_ns,
-                allowed_suffixes=item.get("partial_output_suffixes"),
+        suffixes = item.get("partial_output_suffixes")
+        if not isinstance(suffixes, list) or not all(isinstance(x, str) for x in suffixes):
+            if suffixes is not None:
+                spec_errors.append("partial_output_suffixes must be an array of strings")
+            suffixes = None
+        for relative in partial_paths:
+            valid, reason = verify_path(
+                relative, not_before_ns=started_ns, allowed_suffixes=suffixes,
             )
-            partial_checks.append({"path": rel, "verified": valid, "reason": reason})
+            partial_checks.append({"path": relative, "verified": valid, "reason": reason})
 
-        # A command is fully successful only with exit code zero and all
-        # declared required outputs verified. Every other attempted outcome
-        # is partial success, never failed/blocked.
+        required_checks = []
+        for relative in required_paths:
+            valid, reason = verify_path(relative)
+            required_checks.append({"path": relative, "verified": valid, "reason": reason})
+
         outputs_ok = all(check["verified"] for check in output_checks)
-        status = "SUCCESS" if exit_code == 0 and outputs_ok else "PARTIAL_SUCCESS"
-        log_hash, log_size = digest_file(log_path)
+        status = (
+            "SUCCESS" if execution_attempted and not spec_errors
+            and exit_code == 0 and outputs_ok else "PARTIAL_SUCCESS"
+        )
+        if log_path.is_file():
+            log_hash, log_size = digest_file(log_path)
+        else:
+            log_hash, log_size = digest_text(""), 0
+
         event = {
-            "schema": 4,
+            "schema": 5,
             "stage": stage,
             "command_id": command_id,
+            "requested_command_id": requested_id,
             "command_status": status,
             "actual_status": status,
             "actual_exit_code": exit_code,
+            "execution_attempted": execution_attempted,
             "launch_error": launch_error,
+            "spec_errors": spec_errors,
             "workflow_status": "continued",
             "started_at": started,
             "finished_at": time.time(),
@@ -403,15 +490,11 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             "argv": argv,
             "depends_on": item.get("depends_on", []),
             "depends_on_stage_commands": item.get("depends_on_stage_commands", []),
-            "requires_paths": item.get("requires_paths", []),
-            "required_path_checks": [
-                {"path": rel, "verified": _verified_nonempty_path(workspace, rel)[0],
-                 "reason": _verified_nonempty_path(workspace, rel)[1]}
-                for rel in item.get("requires_paths", [])
-            ],
-            "outputs": item.get("outputs", []),
+            "requires_paths": required_paths,
+            "required_path_checks": required_checks,
+            "outputs": output_paths,
             "output_checks": output_checks,
-            "partial_outputs": item.get("partial_outputs", []),
+            "partial_outputs": partial_paths,
             "partial_output_checks": partial_checks,
             "dependency_outputs_verified": status == "SUCCESS",
             "log_path": log_path.relative_to(workspace).as_posix(),
@@ -445,7 +528,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             previous = []
     previous = [entry for entry in previous if entry.get("stage") != stage]
     previous.append({
-        "schema": 4,
+        "schema": 5,
         "stage": stage,
         "step_status": stage_status,
         "actual_status": stage_status,
@@ -461,7 +544,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
         ) else "PARTIAL_SUCCESS"
     )
     summary = {
-        "schema": 4,
+        "schema": 5,
         "workflow_status": "diagnostic_continuation_completed",
         "build_status": build_status,
         "stages": previous,
@@ -567,7 +650,15 @@ def main() -> int:
         collect_stage_manifest(args.stage, args.workspace.resolve())
         return 0
     if args.mode == "batch":
-        commands = [json.loads(value) for value in args.command]
+        commands = []
+        for index, value in enumerate(args.command, 1):
+            try:
+                commands.append(json.loads(value))
+            except (TypeError, ValueError) as exc:
+                commands.append({
+                    "id": f"invalid-json-{index}",
+                    "_spec_error": f"{type(exc).__name__}: {exc}",
+                })
         return run_command_batch(args.stage, args.workspace.resolve(),
                                  args.log_dir.resolve(), commands)
     command = remainder[1:] if remainder and remainder[0] == "--" else remainder
