@@ -277,26 +277,32 @@ The enclosing step is SUCCESS only when every command is SUCCESS and the step's 
 ### Unreal build boundaries
 
 - Android target compilation through Build.sh remains one command. The wrapper does not claim to continue translation units that UBT itself did not expose as independent invocations.
-- UE 4.19 BuildCookRun now runs Cook, Stage, Pak and Package as one invocation. The workflow no longer splits these operations into separate UAT calls or depends on unproven skip-switch hand-offs.
+- UE 4.19 BuildCookRun runs Cook, Stage, Pak and Package as one invocation. The workflow no longer splits these operations into separate UAT calls or depends on unproven skip-switch hand-offs.
+- Host editor build is now attempted independently from its alias creation and output validation. The editor smoke check separately attempts shared-library inspection, editor startup, log collection and marker validation; failure in one diagnostic command does not suppress the later checks.
+- Stale staged payload, Gradle package outputs and APK files are cleaned by independent commands before the single BuildCookRun command. A cleanup error is recorded but does not prevent the UAT attempt.
 - No per-asset Cook resume or arbitrary mid-process UAT continuation is claimed. If BuildCookRun aborts, its command status is PARTIAL_SUCCESS; the other independent workflow steps and diagnostics still get their opportunity to run.
 - The final APK manifest validation remains authoritative. A zero exit code without a validated APK, correct package ID, ZIP alignment, ARMv7/ARM64 native libraries and embedded cooked payload cannot make the enclosing step SUCCESS.
 
 ### Workflow-level continuation
 
-The production workflow now marks the later setup, compile, editor, UAT, artifact-preservation and final-report steps with if: always() where appropriate. This prevents a failed earlier GitHub Actions step from automatically skipping every later step. Their individual Actions outcomes are included in the final preparation report where tracked.
+All 12 GitHub Actions shell run blocks source Tools/DarkLabResume/shell_step_guard.sh. The guard disables shell fail-fast, retains pipefail, records uncaught non-zero shell commands as PARTIAL_SUCCESS with line, exit code and command text, and lets subsequent shell commands run. The shell step itself returns non-zero at exit if any such command was partial, so GitHub Actions and the final preparation report do not mistake continuation for success. The accumulated TSV events are included in the diagnostics artifact and final build status report.
 
-This does not mean a shell script that contains set -e can continue line-by-line after its first failing shell command. Such a multi-command setup script can still stop internally; it is recorded as a failed Actions step, and later workflow steps are still attempted. Full command-by-command continuation inside every toolchain installation shell block remains a separate implementation gap and must not be described as complete. The command-batch adapter provides the strict two-status contract for commands that it owns.
+Conditional tests used as control flow (for example, an if condition checking whether an optional file exists) are not treated as command failures merely because the condition is false. The guard records uncaught command failures and failed pipelines; the explicit command-batch adapter remains the authoritative per-command result source for compile, host editor, smoke and UAT batches.
+
+The production workflow marks later setup, compile, editor, UAT, artifact-preservation and final-report steps with if: always() where appropriate. This prevents a failed earlier GitHub Actions step from automatically skipping every later step. Their individual Actions outcomes are included in the final preparation report where tracked.
 
 ### Validation state
 
-The synthetic test suite has been rewritten to cover:
+The synthetic test suite covers:
 - non-zero command becomes PARTIAL_SUCCESS;
 - a dependent command still runs after its predecessor returns non-zero;
 - missing required paths are recorded but do not block execution;
 - independent later commands run;
 - zero exit with missing declared outputs becomes PARTIAL_SUCCESS;
-- stale partial outputs are not accepted as fresh verified outputs;
+- stale outputs are not accepted as fresh verified outputs;
 - any partial command makes the enclosing step PARTIAL_SUCCESS;
+- shell guard continues after a failed command, records its real exit code and marks the shell step partial;
+- shell guard reports SUCCESS when all commands succeed;
 - command IDs remain unique.
 
-These tests are authored but have not yet been executed in this edit. The workflow has not been dispatched, and no Unreal build, UBT, UAT/Cook, Gradle or APK test has been run. Python syntax, unit tests and YAML validation still need to be run locally before this branch can be called ready for the user's next manual workflow experiment.
+The tests have been authored but have not yet been executed in this edit. The workflow has not been dispatched, and no Unreal build, UBT, UAT/Cook, Gradle or APK test has been run. Local Python unit tests and YAML parsing still need to be run before this branch can be called ready for the user's manual workflow experiment.
