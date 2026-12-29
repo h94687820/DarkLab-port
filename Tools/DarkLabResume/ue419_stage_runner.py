@@ -191,6 +191,10 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
     diagnostics.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / f"{stage}-diagnostic.log"
+    # A restored manifest must never make a failed diagnostic attempt look valid.
+    manifest_path = workspace / "artifacts/checkpoints" / f"{stage}.json"
+    if manifest_path.exists():
+        manifest_path.unlink()
     started = time.time()
     try:
         with log_path.open("w", encoding="utf-8", errors="replace") as stream:
