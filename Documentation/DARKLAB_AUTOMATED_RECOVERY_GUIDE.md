@@ -303,6 +303,8 @@ The synthetic test suite covers:
 - any partial command makes the enclosing step PARTIAL_SUCCESS;
 - shell guard continues after a failed command, records its real exit code and marks the shell step partial;
 - shell guard reports SUCCESS when all commands succeed;
-- command IDs remain unique.
+- duplicate command IDs and malformed command specifications are recorded as PARTIAL_SUCCESS without preventing later valid commands from running;
+- shell guard continues after a failed command and a failed pipeline, records exit/pipeline status and marks the enclosing shell step partial;
+- shell guard reports SUCCESS when all commands succeed.
 
 The tests have been authored but have not yet been executed in this edit. The workflow has not been dispatched, and no Unreal build, UBT, UAT/Cook, Gradle or APK test has been run. Local Python unit tests and YAML parsing still need to be run before this branch can be called ready for the user's manual workflow experiment.
