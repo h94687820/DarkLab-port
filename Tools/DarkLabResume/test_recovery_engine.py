@@ -6,6 +6,9 @@ These tests never invoke Unreal, Gradle, GitHub Actions, or project build steps.
 """
 from __future__ import annotations
 
+import os
+import shlex
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -431,6 +434,45 @@ class RecoveryIntegrationTests(unittest.TestCase):
             event = report["stages"][0]["commands"][0]
             self.assertEqual(event["command_status"], "PARTIAL_SUCCESS")
             self.assertFalse(event["output_checks"][0]["verified"])
+
+    def test_shell_step_guard_continues_and_reports_partial_command(self):
+        helper = Path(__file__).with_name("shell_step_guard.sh")
+        with tempfile.TemporaryDirectory(prefix="darklab-shell-guard-") as temp:
+            env = os.environ.copy()
+            env["RUNNER_TEMP"] = temp
+            env["GITHUB_RUN_ID"] = "shell-guard-test"
+            command = (
+                f"source {shlex.quote(str(helper))}; "
+                "false; echo command-after-failure-ran"
+            )
+            result = subprocess.run(
+                ["bash", "-c", command], env=env,
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("command-after-failure-ran", result.stdout)
+            self.assertIn("DARKLAB_SHELL_STEP_STATUS=PARTIAL_SUCCESS", result.stdout)
+            event_log = Path(temp) / "darklab-shell-events-shell-guard-test.tsv"
+            events = event_log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(events), 1)
+            self.assertTrue(events[0].startswith("PARTIAL_SUCCESS\t"))
+            self.assertIn("\t1\tfalse", events[0])
+
+    def test_shell_step_guard_reports_success_when_all_commands_succeed(self):
+        helper = Path(__file__).with_name("shell_step_guard.sh")
+        with tempfile.TemporaryDirectory(prefix="darklab-shell-success-") as temp:
+            env = os.environ.copy()
+            env["RUNNER_TEMP"] = temp
+            env["GITHUB_RUN_ID"] = "shell-success-test"
+            command = f"source {shlex.quote(str(helper))}; true; echo all-good"
+            result = subprocess.run(
+                ["bash", "-c", command], env=env,
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("all-good", result.stdout)
+            self.assertIn("DARKLAB_SHELL_STEP_STATUS=SUCCESS", result.stdout)
+            self.assertFalse((Path(temp) / "darklab-shell-events-shell-success-test.tsv").exists())
 
 if __name__ == "__main__":
     unittest.main()
