@@ -213,14 +213,14 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
     started = time.time()
     try:
         with log_path.open("w", encoding="utf-8", errors="replace") as stream:
-            stream.write("DARKLAB_DIAGNOSTIC_CONTINUATION=1\\n")
-            stream.write("COMMAND=" + shlex.join(command) + "\\n")
+            stream.write("DARKLAB_DIAGNOSTIC_CONTINUATION=1\n")
+            stream.write("COMMAND=" + shlex.join(command) + "\n")
             try:
                 result = subprocess.run(command, cwd=workspace, env=os.environ.copy(),
                                         stdout=stream, stderr=subprocess.STDOUT, check=False)
                 exit_code = result.returncode
             except OSError as exc:
-                stream.write(f"\\nCOMMAND_LAUNCH_ERROR={type(exc).__name__}: {exc}\\n")
+                stream.write(f"\nCOMMAND_LAUNCH_ERROR={type(exc).__name__}: {exc}\n")
                 exit_code = 127
         log_hash, log_size = digest_file(log_path)
         status = "full_success" if exit_code == 0 else "failed"
@@ -241,7 +241,7 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
             "outputs_validated": status == "full_success",
         }
         with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(event, sort_keys=True) + "\\n")
+            stream.write(json.dumps(event, sort_keys=True) + "\n")
         summary_path = diagnostics / "continuation-summary.json"
         previous = []
         if summary_path.is_file():
@@ -258,7 +258,7 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
             "stages": previous,
         }
         temporary = summary_path.with_suffix(".json.tmp")
-        temporary.write_text(json.dumps(summary, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+        temporary.write_text(json.dumps(summary, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         temporary.replace(summary_path)
         print("DARKLAB_DIAGNOSTIC_STAGE=" + json.dumps(event, sort_keys=True))
     except Exception as exc:
@@ -267,12 +267,13 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
                     "workflow_status": "continued", "adapter_error": f"{type(exc).__name__}: {exc}"}
         diagnostics.mkdir(parents=True, exist_ok=True)
         with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(fallback, sort_keys=True) + "\\n")
+            stream.write(json.dumps(fallback, sort_keys=True) + "\n")
     return 0
 
 
 
-def _verified_nonempty_path(workspace: Path, relative: str,\n                            not_before_ns: int | None = None,\n                            allowed_suffixes: list[str] | None = None) -> tuple[bool, str | None]:
+def _verified_nonempty_path(workspace: Path, relative: str,
+                            not_before_ns: int | None = None,\n                            allowed_suffixes: list[str] | None = None) -> tuple[bool, str | None]:
     """Verify a declared partial output is inside the workspace and non-empty."""
     candidate = (workspace / relative).resolve()
     if not candidate.is_relative_to(workspace.resolve()):
@@ -437,7 +438,8 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             else:
                 declared_partial_outputs = item.get("partial_outputs", [])
                 for rel in declared_partial_outputs:
-                    valid, reason = _verified_nonempty_path(\n                        workspace, rel, not_before_ns=started_ns,\n                        allowed_suffixes=item.get("partial_output_suffixes"),\n                    )
+                    valid, reason = _verified_nonempty_path(\n                        workspace, rel, not_before_ns=started_ns,
+                        allowed_suffixes=item.get("partial_output_suffixes"),\n                    )
                     partial_checks.append({"path": rel, "verified": valid, "reason": reason})
                 status = (
                     "partial_success"
