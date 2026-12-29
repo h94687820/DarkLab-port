@@ -273,7 +273,8 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
 
 
 def _verified_nonempty_path(workspace: Path, relative: str,
-                            not_before_ns: int | None = None,\n                            allowed_suffixes: list[str] | None = None) -> tuple[bool, str | None]:
+                            not_before_ns: int | None = None,
+                            allowed_suffixes: list[str] | None = None) -> tuple[bool, str | None]:
     """Verify a declared partial output is inside the workspace and non-empty."""
     candidate = (workspace / relative).resolve()
     if not candidate.is_relative_to(workspace.resolve()):
@@ -438,7 +439,8 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             else:
                 declared_partial_outputs = item.get("partial_outputs", [])
                 for rel in declared_partial_outputs:
-                    valid, reason = _verified_nonempty_path(\n                        workspace, rel, not_before_ns=started_ns,
+                    valid, reason = _verified_nonempty_path(
+                        workspace, rel, not_before_ns=started_ns,
                         allowed_suffixes=item.get("partial_output_suffixes"),\n                    )
                     partial_checks.append({"path": rel, "verified": valid, "reason": reason})
                 status = (
