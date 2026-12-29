@@ -3,6 +3,7 @@
 # It disables fail-fast, retains pipefail, records uncaught non-zero commands,
 # lets later commands run, and returns a partial step result at shell exit.
 set +e
+set +u
 set -o pipefail
 
 DARKLAB_SHELL_FAILURE_COUNT=0
