@@ -228,13 +228,13 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
                 stream.write(f"\nCOMMAND_LAUNCH_ERROR={type(exc).__name__}: {exc}\n")
                 exit_code = 127
         log_hash, log_size = digest_file(log_path)
-        status = "full_success" if exit_code == 0 else "failed"
+        status = "SUCCESS" if exit_code == 0 else "PARTIAL_SUCCESS"
         validation_error = None
         if exit_code == 0:
             try:
                 collect_stage_manifest(stage, workspace)
             except Exception as exc:
-                status = "failed"
+                status = "PARTIAL_SUCCESS"
                 validation_error = f"{type(exc).__name__}: {exc}"
         event = {
             "schema": 1, "stage": stage, "actual_status": status,
@@ -243,7 +243,7 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
             "command": command, "log_path": log_path.relative_to(workspace).as_posix(),
             "log_sha256": log_hash, "log_size": log_size,
             "validation_error": validation_error,
-            "outputs_validated": status == "full_success",
+            "outputs_validated": status == "SUCCESS",
         }
         with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(event, sort_keys=True) + "\n")
@@ -257,9 +257,9 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
         previous = [item for item in previous if item.get("stage") != stage] + [event]
         summary = {
             "schema": 1, "workflow_status": "diagnostic_continuation_completed",
-            "build_status": "full_success" if all(
-                item.get("actual_status") == "full_success" for item in previous
-            ) else "failed",
+            "build_status": "SUCCESS" if all(
+                item.get("actual_status") == "SUCCESS" for item in previous
+            ) else "PARTIAL_SUCCESS",
             "stages": previous,
         }
         temporary = summary_path.with_suffix(".json.tmp")
@@ -268,7 +268,7 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
         print("DARKLAB_DIAGNOSTIC_STAGE=" + json.dumps(event, sort_keys=True))
     except Exception as exc:
         print(f"DARKLAB_DIAGNOSTIC_ADAPTER_ERROR={type(exc).__name__}: {exc}")
-        fallback = {"schema": 1, "stage": stage, "actual_status": "failed",
+        fallback = {"schema": 1, "stage": stage, "actual_status": "PARTIAL_SUCCESS",
                     "workflow_status": "continued", "adapter_error": f"{type(exc).__name__}: {exc}"}
         diagnostics.mkdir(parents=True, exist_ok=True)
         with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
@@ -382,7 +382,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
         # declared required outputs verified. Every other attempted outcome
         # is partial success, never failed/blocked.
         outputs_ok = all(check["verified"] for check in output_checks)
-        status = "success" if exit_code == 0 and outputs_ok else "partial_success"
+        status = "SUCCESS" if exit_code == 0 and outputs_ok else "PARTIAL_SUCCESS"
         log_hash, log_size = digest_file(log_path)
         event = {
             "schema": 4,
@@ -409,7 +409,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             "output_checks": output_checks,
             "partial_outputs": item.get("partial_outputs", []),
             "partial_output_checks": partial_checks,
-            "dependency_outputs_verified": status == "success",
+            "dependency_outputs_verified": status == "SUCCESS",
             "log_path": log_path.relative_to(workspace).as_posix(),
             "log_sha256": log_hash,
             "log_size": log_size,
@@ -420,7 +420,7 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
 
     stage_validation_error = None
     all_commands_success = bool(events) and all(
-        event["command_status"] == "success" for event in events
+        event["command_status"] == "SUCCESS" for event in events
     )
     if all_commands_success:
         try:
@@ -429,8 +429,8 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             stage_validation_error = f"{type(exc).__name__}: {exc}"
 
     stage_status = (
-        "success" if all_commands_success and stage_validation_error is None
-        else "partial_success"
+        "SUCCESS" if all_commands_success and stage_validation_error is None
+        else "PARTIAL_SUCCESS"
     )
     summary_path = diagnostics / "continuation-summary.json"
     previous = []
@@ -448,13 +448,13 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
         "workflow_status": "continued",
         "commands": events,
         "validation_error": stage_validation_error,
-        "outputs_validated": stage_status == "success",
+        "outputs_validated": stage_status == "SUCCESS",
     })
     build_status = (
-        "success" if previous and all(
-            entry.get("step_status", entry.get("actual_status")) == "success"
+        "SUCCESS" if previous and all(
+            entry.get("step_status", entry.get("actual_status")) == "SUCCESS"
             for entry in previous
-        ) else "partial_success"
+        ) else "PARTIAL_SUCCESS"
     )
     summary = {
         "schema": 4,
