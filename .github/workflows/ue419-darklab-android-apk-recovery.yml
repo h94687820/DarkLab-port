@@ -259,17 +259,14 @@ jobs:
           echo "RESULT=UE419_ANDROID_ENVIRONMENT_READY"
           df -h "$RUNNER_TEMP"
 
-      - name: Compile DarkLab Android target with recovery and checkpointing
+      - name: Compile DarkLab Android target with per-command continuation
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/ue419/Engine"
-          test "$(readlink -f "$(command -v clang)")" = "$(readlink -f "$LLVM_ROOT/bin/clang")"
-          clang --version | grep -q "^clang version 5\.0\.0"
           cd "$GITHUB_WORKSPACE"
-          python3 Tools/DarkLabResume/ue419_stage_runner.py run --stage compile --diagnostic-continuation -- \
-            bash -lc 'cd "$RUNNER_TEMP/ue419/Engine" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project="$GITHUB_WORKSPACE/DarkLab.uproject" -NoHotReloadFromIDE'
-
+          python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage compile --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
+            --command '{"id":"clang-preflight","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && test \"$(readlink -f \"$(command -v clang)\")\" = \"$(readlink -f \"$LLVM_ROOT/bin/clang\")\" && clang --version | grep -q \"^clang version 5\\\\.0\\\\.0\""]}' \
+            --command '{"id":"android-target-compile","depends_on":["clang-preflight"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE"]}'
       - name: Rebind generated Gradle project to this runner's Android SDK and NDK
         if: always()
         continue-on-error: true
@@ -326,15 +323,15 @@ jobs:
           tail -100 "$RUNNER_TEMP/editor-startup.log"
           echo "RESULT=UE419_EDITOR_CMD_READY"
 
-      - name: Cook, stage and package the complete Android game through UAT
+      - name: Cook and package DarkLab Android with per-command continuation
         if: always()
         shell: bash
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
-          python3 Tools/DarkLabResume/ue419_stage_runner.py run --stage cook-package --diagnostic-continuation -- \
-            bash -lc 'cd "$RUNNER_TEMP/ue419/Engine" && export ANDROID_HOME="$RUNNER_TEMP/android-sdk" ANDROID_SDK_ROOT="$RUNNER_TEMP/android-sdk" NDKROOT="$RUNNER_TEMP/android-ndk-r12b" && rm -rf "$GITHUB_WORKSPACE/Saved/StagedBuilds" "$GITHUB_WORKSPACE/Intermediate/Android/APK/gradle/app/build/outputs" && rm -f "$GITHUB_WORKSPACE/artifacts/DarkLab-Android-Development.apk" && find "$GITHUB_WORKSPACE/Binaries/Android" -type f -name "*.apk" -delete && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project="$GITHUB_WORKSPACE/DarkLab.uproject" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -stage -pak -package -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose'
-
+          python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage cook-package --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
+            --command '{"id":"uat-cook","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}' \
+            --command '{"id":"uat-stage-pak-package","depends_on":["uat-cook"],"requires_paths":["Binaries/Android"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -stage -pak -package -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
       - name: Upload validated DarkLab Android APK
         if: always() && hashFiles('artifacts/DarkLab-Android-Development.apk') != '' && hashFiles('artifacts/checkpoints/cook-package.json') != ''
         uses: actions/upload-artifact@v4
