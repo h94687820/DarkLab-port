@@ -275,7 +275,7 @@ The production candidate workflow now has a command-batch adapter for the Compil
 - Each declared command has a stable command_id, its own argv, real exit code, status, timestamps, log path, log SHA-256, and log size.
 - A failed command does not stop later independent commands in the same batch.
 - Each command has its own status: success, partial_success, failed, or blocked.
-- A non-zero command is partial_success only when its declared partial_outputs are verified as non-empty files or directories inside the workspace.
+- A zero-exit command is success only when every declared outputs path is present and non-empty. A non-zero command is partial_success only when its declared partial_outputs are verified as non-empty files or directories created during that command inside the workspace.
 - A dependent command may proceed after success or verified partial_success, provided its required paths are also present and non-empty.
 - A dependent command is blocked after failed/blocked dependencies or missing/empty required paths.
 - The adapter returns zero to GitHub Actions only as a continuation signal. The report retains each command's real exit code and result.
