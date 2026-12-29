@@ -275,6 +275,25 @@ jobs:
           echo "RESULT=UE419_ANDROID_ENVIRONMENT_READY"
           df -h "$RUNNER_TEMP"
 
+      - name: Add Google Maven repository for legacy UE 4.19 Gradle plugin
+        id: gradle-repositories
+        if: always()
+        shell: bash
+        run: |
+          source "$GITHUB_WORKSPACE/Tools/DarkLabResume/shell_step_guard.sh"
+          mkdir -p "$HOME/.gradle"
+          cat > "$HOME/.gradle/init.gradle" <<'GRADLE'
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url 'https://dl.google.com/dl/android/maven2/' }
+                  }
+              }
+          }
+          GRADLE
+          grep -F "https://dl.google.com/dl/android/maven2/" "$HOME/.gradle/init.gradle"
+          echo "RESULT=LEGACY_ANDROID_GRADLE_PLUGIN_REPOSITORY_READY"
+
       - name: Compile DarkLab Android target with per-command continuation
         id: compile-stage
         if: always()
@@ -285,7 +304,7 @@ jobs:
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage compile --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
             --command '{"id":"clang-path-check","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && test \"$(readlink -f \"$(command -v clang)\")\" = \"$(readlink -f \"$LLVM_ROOT/bin/clang\")\""]}' \
             --command '{"id":"clang-version-check","argv":["bash","-lc","clang --version | grep -q \"^clang version 5[.]0[.]0\""]}' \
-            --command '{"id":"android-target-compile","depends_on":["clang-path-check","clang-version-check"],"outputs":["Binaries/Android","Intermediate/Android/APK/gradle/gradlew"],"partial_outputs":["Binaries/Android"],"partial_output_suffixes":[".so",".a",".o"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE"]}'
+            --command '{"id":"android-target-compile","depends_on":["clang-path-check","clang-version-check"],"outputs":["Binaries/Android"],"partial_outputs":["Binaries/Android"],"partial_output_suffixes":[".so",".a",".o"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && Engine/Build/BatchFiles/Linux/Build.sh DarkLab Android Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE"]}'
       - name: Rebind generated Gradle project to this runner's Android SDK and NDK
         id: rebind-gradle
         if: always()
@@ -333,8 +352,9 @@ jobs:
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage host-editor-build --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
             --command '{"id":"remove-old-editor-marker","argv":["bash","-lc","rm -f \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-build.ok\""]}' \
             --command '{"id":"editor-build","argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; ENGINE=\"$RUNNER_TEMP/ue419/Engine\"; if [ ! -x \"$BIN/UE4Editor-Cmd\" ] && [ ! -x \"$BIN/UE4Editor\" ]; then cd \"$ENGINE\" || exit 127; Engine/Build/BatchFiles/Linux/Build.sh UE4Editor Linux Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE; fi"]}' \
+            --command '{"id":"darklab-editor-module-build","argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" || exit 127; Engine/Build/BatchFiles/Linux/Build.sh DarkLabEditor Linux Development -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -NoHotReloadFromIDE"]}' \
             --command '{"id":"editor-cmd-alias","argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; if [ ! -x \"$BIN/UE4Editor-Cmd\" ] && [ -x \"$BIN/UE4Editor\" ]; then ln -s UE4Editor \"$BIN/UE4Editor-Cmd\"; fi"]}' \
-            --command '{"id":"editor-build-output-validation","outputs":["artifacts/checkpoints/markers/host-editor-build.ok"],"argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; test -x \"$BIN/UE4Editor-Cmd\" && mkdir -p \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers\" && printf verified > \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-build.ok\""]}'
+            --command '{"id":"editor-build-output-validation","outputs":["artifacts/checkpoints/markers/host-editor-build.ok"],"argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; test -x \"$BIN/UE4Editor-Cmd\" && test -s \"$GITHUB_WORKSPACE/Binaries/Linux/libUE4Editor-DarkLab.so\" && mkdir -p \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers\" && printf verified > \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-build.ok\""]}'
       - name: Smoke-test Linux UE4Editor-Cmd before UAT
         id: editor-smoke
         if: always()
@@ -344,7 +364,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage host-editor-smoke --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
             --command '{"id":"editor-shared-library-check","argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; EDITOR=\"$BIN/UE4Editor-Cmd\"; ldd \"$EDITOR\" > \"$RUNNER_TEMP/editor-ldd.log\" 2>&1; rc=$?; cat \"$RUNNER_TEMP/editor-ldd.log\"; if [ \"$rc\" -ne 0 ] || grep -q \"not found\" \"$RUNNER_TEMP/editor-ldd.log\"; then exit 1; fi"]}' \
-            --command '{"id":"editor-startup-smoke","argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; EDITOR=\"$BIN/UE4Editor-Cmd\"; timeout --signal=TERM --kill-after=15s 120s \"$EDITOR\" -nullrhi -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput -version > \"$RUNNER_TEMP/editor-startup.log\" 2>&1; rc=$?; printf \"%s\" \"$rc\" > \"$RUNNER_TEMP/editor-smoke.exit\"; exit \"$rc\""]}' \
+            --command '{"id":"editor-startup-smoke","argv":["bash","-lc","BIN=\"$RUNNER_TEMP/ue419/Engine/Engine/Binaries/Linux\"; EDITOR=\"$BIN/UE4Editor-Cmd\"; timeout --signal=TERM --kill-after=15s 120s \"$EDITOR\" \"$GITHUB_WORKSPACE/DarkLab.uproject\" -nullrhi -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput -ExecCmds=QUIT > \"$RUNNER_TEMP/editor-startup.log\" 2>&1; rc=$?; printf \"%s\" \"$rc\" > \"$RUNNER_TEMP/editor-smoke.exit\"; exit \"$rc\""]}' \
             --command '{"id":"editor-smoke-log-tail","argv":["bash","-lc","if [ -f \"$RUNNER_TEMP/editor-startup.log\" ]; then tail -100 \"$RUNNER_TEMP/editor-startup.log\"; else echo \"Editor startup log was not produced\"; exit 1; fi"]}' \
             --command '{"id":"editor-smoke-output-validation","outputs":["artifacts/checkpoints/markers/host-editor-smoke.ok"],"argv":["bash","-lc","test \"$(cat \"$RUNNER_TEMP/editor-smoke.exit\" 2>/dev/null)\" = 0 && test -s \"$RUNNER_TEMP/editor-startup.log\" && mkdir -p \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers\" && printf verified > \"$GITHUB_WORKSPACE/artifacts/checkpoints/markers/host-editor-smoke.ok\""]}'
       - name: Run UE 4.19 BuildCookRun as one indivisible packaging operation
@@ -442,6 +462,7 @@ jobs:
         if: always()
         env:
           GRADLE_REBIND_OUTCOME: ${{ steps.rebind-gradle.outcome }}
+          GRADLE_REPOSITORIES_OUTCOME: ${{ steps.gradle-repositories.outcome }}
           EDITOR_BUILD_OUTCOME: ${{ steps.editor-build.outcome }}
           EDITOR_SMOKE_OUTCOME: ${{ steps.editor-smoke.outcome }}
           UAT_BUILDCOOKRUN_OUTCOME: ${{ steps.uat-buildcookrun.outcome }}
@@ -469,6 +490,7 @@ jobs:
           report = json.loads(report_path.read_text(encoding="utf-8"))
           preparation = {
               "gradle_rebind": os.environ.get("GRADLE_REBIND_OUTCOME", "missing"),
+              "gradle_repositories": os.environ.get("GRADLE_REPOSITORIES_OUTCOME", "missing"),
               "editor_build": os.environ.get("EDITOR_BUILD_OUTCOME", "missing"),
               "editor_smoke": os.environ.get("EDITOR_SMOKE_OUTCOME", "missing"),
               "uat_buildcookrun": os.environ.get("UAT_BUILDCOOKRUN_OUTCOME", "missing"),
