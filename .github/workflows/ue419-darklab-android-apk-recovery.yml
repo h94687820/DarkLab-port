@@ -58,17 +58,6 @@ jobs:
           run-id: ${{ inputs.resume_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Restore completed staged Android payload
-        if: ${{ inputs.resume_run_id != '' }}
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: darklab-android-production-staged-payload
-          path: .
-          repository: ${{ github.repository }}
-          run-id: ${{ inputs.resume_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Initialize fresh diagnostics for this workflow run
         shell: bash
         run: |
@@ -342,7 +331,7 @@ jobs:
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage cook --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
-            --command '{"id":"uat-cook","depends_on_stage_commands":["compile/android-target-compile","uat-preflight/uat-flags"],"requires_paths":["Binaries/Android"],"outputs":["Saved/Cooked"],"partial_outputs":["Saved/Cooked"],"partial_output_suffixes":[".uasset",".umap",".uexp",".ubulk"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
+            --command '{"id":"uat-cook","depends_on_stage_commands":["compile/android-target-compile","uat-preflight/uat-flags"],"requires_paths":["Binaries/Android"],"outputs":["Saved/Cooked"],"partial_outputs":["Saved/Cooked"],"partial_output_suffixes":[".uasset",".umap",".uexp",".ubulk"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && rm -rf \"$GITHUB_WORKSPACE/Saved/Cooked\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -cook -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
       - name: Stage cooked DarkLab Android content
         id: stage-stage
         if: always()
@@ -351,7 +340,7 @@ jobs:
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage stage --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
-            --command '{"id":"uat-stage","depends_on_stage_commands":["cook/uat-cook"],"requires_paths":["Saved/Cooked"],"outputs":["Saved/StagedBuilds"],"partial_outputs":["Saved/StagedBuilds"],"partial_output_suffixes":[".ini",".txt",".pak",".obb",".so",".apk"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -stage -skippackage -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
+            --command '{"id":"uat-stage","depends_on_stage_commands":["cook/uat-cook"],"requires_paths":["Saved/Cooked"],"outputs":["Saved/StagedBuilds"],"partial_outputs":["Saved/StagedBuilds"],"partial_output_suffixes":[".ini",".txt",".pak",".obb",".so",".apk"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && rm -rf \"$GITHUB_WORKSPACE/Saved/StagedBuilds\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -stage -skippackage -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
       - name: Generate and validate Android PAK payload
         id: pak-stage
         if: always()
@@ -360,7 +349,7 @@ jobs:
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
           python3 Tools/DarkLabResume/ue419_stage_runner.py batch --stage pak --workspace "$GITHUB_WORKSPACE" --log-dir "$GITHUB_WORKSPACE/.darklab-resume/logs" \
-            --command '{"id":"uat-pak","depends_on_stage_commands":["stage/uat-stage"],"requires_paths":["Saved/StagedBuilds"],"outputs":["Saved/StagedBuilds"],"partial_outputs":["Saved/StagedBuilds"],"partial_output_suffixes":[".pak"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -skipstage -pak -skippackage -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
+            --command '{"id":"uat-pak","depends_on_stage_commands":["stage/uat-stage"],"requires_paths":["Saved/StagedBuilds"],"outputs":["Saved/StagedBuilds"],"partial_outputs":["Saved/StagedBuilds"],"partial_output_suffixes":[".pak"],"argv":["bash","-lc","cd \"$RUNNER_TEMP/ue419/Engine\" && export ANDROID_HOME=\"$RUNNER_TEMP/android-sdk\" ANDROID_SDK_ROOT=\"$RUNNER_TEMP/android-sdk\" NDKROOT=\"$RUNNER_TEMP/android-ndk-r12b\" && find \"$GITHUB_WORKSPACE/Saved/StagedBuilds\" -type f -name \"*.pak\" -delete && bash Engine/Build/BatchFiles/RunUAT.sh BuildCookRun -project=\"$GITHUB_WORKSPACE/DarkLab.uproject\" -noP4 -platform=Android -clientconfig=Development -skipbuild -skipcook -skipstage -pak -skippackage -AdditionalCookerOptions=-nullrhi -utf8output -unattended -verbose"]}'
       - name: Package final DarkLab Android APK
         id: package-stage
         if: always()
