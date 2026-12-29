@@ -241,7 +241,7 @@ def run_stage_diagnostic(stage: str, workspace: Path, log_dir: Path, command: li
             "step_status": status, "actual_status": status,
             "actual_exit_code": exit_code, "workflow_status": "continued",
             "started_at": started, "finished_at": time.time(),
-            "command": command, "log_path": log_path.relative_to(workspace).as_posix(),
+            "command": command, "log_path": log_relative_path,
             "log_sha256": log_hash, "log_size": log_size,
             "validation_error": validation_error,
             "outputs_validated": status == "SUCCESS",
@@ -327,8 +327,12 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
     diagnostics.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = workspace / "artifacts/checkpoints" / f"{stage}.json"
+    manifest_cleanup_error = None
     if manifest_path.exists():
-        manifest_path.unlink()
+        try:
+            manifest_path.unlink()
+        except OSError as exc:
+            manifest_cleanup_error = f"could not remove stale manifest: {type(exc).__name__}: {exc}"
 
     def verify_path(relative: str, *, not_before_ns: int | None = None,
                     allowed_suffixes: list[str] | None = None) -> tuple[bool, str | None]:
@@ -471,9 +475,17 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
             and exit_code == 0 and outputs_ok else "PARTIAL_SUCCESS"
         )
         if log_path.is_file():
-            log_hash, log_size = digest_file(log_path)
+            try:
+                log_hash, log_size = digest_file(log_path)
+            except OSError:
+                log_hash, log_size = hashlib.sha256(b"").hexdigest(), 0
+                spec_errors.append("diagnostic log could not be hashed")
         else:
             log_hash, log_size = hashlib.sha256(b"").hexdigest(), 0
+        try:
+            log_relative_path = log_path.resolve().relative_to(workspace).as_posix()
+        except ValueError:
+            log_relative_path = str(log_path.resolve())
 
         event = {
             "schema": 5,
@@ -508,11 +520,11 @@ def run_command_batch(stage: str, workspace: Path, log_dir: Path,
         with (diagnostics / "continuation-events.jsonl").open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(event, sort_keys=True) + "\n")
 
-    stage_validation_error = None
+    stage_validation_error = manifest_cleanup_error
     all_commands_success = bool(events) and all(
         event["command_status"] == "SUCCESS" for event in events
     )
-    if all_commands_success:
+    if all_commands_success and stage_validation_error is None:
         try:
             collect_stage_manifest(stage, workspace)
         except Exception as exc:
