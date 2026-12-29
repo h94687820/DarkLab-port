@@ -461,5 +461,36 @@ class RecoveryIntegrationTests(unittest.TestCase):
             self.assertEqual(cook_stage["commands"][0]["actual_status"], "success")
             self.assertEqual(report["build_status"], "failed")
 
+
+    def test_zero_exit_without_declared_outputs_is_failed_and_blocks_dependant(self):
+        import json
+        from ue419_stage_runner import run_command_batch
+        with tempfile.TemporaryDirectory(prefix="darklab-missing-success-output-") as temp:
+            root = Path(temp)
+            status = run_command_batch(
+                "compile", root, root / "logs", [
+                    {
+                        "id": "compile",
+                        "outputs": ["Binaries/Android"],
+                        "argv": [sys.executable, "-c", "print('exit zero without output')"],
+                    },
+                    {
+                        "id": "dependent",
+                        "depends_on": ["compile"],
+                        "argv": [sys.executable, "-c", "raise SystemExit(0)"],
+                    },
+                ],
+            )
+            self.assertEqual(status, 0)
+            report = json.loads(
+                (root / "artifacts/diagnostics/continuation-summary.json").read_text()
+            )
+            commands = report["stages"][0]["commands"]
+            self.assertEqual(commands[0]["actual_status"], "failed")
+            self.assertEqual(commands[0]["actual_exit_code"], 0)
+            self.assertFalse(commands[0]["dependency_outputs_verified"])
+            self.assertEqual(commands[1]["actual_status"], "blocked")
+            self.assertEqual(report["stages"][0]["actual_status"], "failed")
+
 if __name__ == "__main__":
     unittest.main()
